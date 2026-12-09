@@ -1,0 +1,81 @@
+import { Router } from 'express';
+
+const router = Router();
+
+const openApiSpec = {
+  openapi: '3.0.3',
+  info: {
+    title: 'TrustCart AI Shopping Intelligence API',
+    version: '1.0.0',
+    description:
+      'REST API for TrustCart: authentication, product catalog, price intelligence, Gemini AI review analyzer, comparison engine, shopping assistant, wishlist alerts, user & admin dashboards.',
+  },
+  servers: [{ url: '/api', description: 'API Base Path' }],
+  tags: [
+    { name: 'Health', description: 'Service health & capability status' },
+    { name: 'Auth', description: 'Registration, login, JWT profile, reset password, Google OAuth' },
+    { name: 'Products', description: 'Catalog, filters, reviews, price intelligence' },
+    { name: 'AI', description: 'Review analyzer, product comparison, shopping assistant' },
+    { name: 'Wishlist', description: 'Saved products and target price alerts' },
+    { name: 'Notifications', description: 'In-app & email notification center' },
+    { name: 'Dashboard', description: 'User shopping intelligence summary' },
+    { name: 'Admin', description: 'Role-protected platform management & analytics' },
+  ],
+  paths: {
+    '/health': { get: { tags: ['Health'], summary: 'Health check and DB status' } },
+    '/auth/providers': { get: { tags: ['Auth'], summary: 'Check configured OAuth, SMTP, and Gemini providers' } },
+    '/auth/register': { post: { tags: ['Auth'], summary: 'Register a new user account' } },
+    '/auth/login': { post: { tags: ['Auth'], summary: 'Authenticate and receive JWT' } },
+    '/auth/forgot-password': { post: { tags: ['Auth'], summary: 'Issue password reset token' } },
+    '/auth/reset-password': { post: { tags: ['Auth'], summary: 'Reset password using token' } },
+    '/auth/me': { get: { tags: ['Auth'], summary: 'Get authenticated user profile' } },
+    '/auth/profile': { patch: { tags: ['Auth'], summary: 'Update profile and shopping priorities' } },
+    '/products': {
+      get: { tags: ['Products'], summary: 'List products with search, filters, sorting, and pagination' },
+      post: { tags: ['Products'], summary: 'Create product (Admin only)' },
+    },
+    '/products/meta': { get: { tags: ['Products'], summary: 'Get active categories and brands' } },
+    '/products/{id}': {
+      get: { tags: ['Products'], summary: 'Get product details, reviews, and similar products' },
+      patch: { tags: ['Products'], summary: 'Update product & trigger price alerts (Admin only)' },
+      delete: { tags: ['Products'], summary: 'Delete product (Admin only)' },
+    },
+    '/products/{id}/price-intelligence': {
+      get: { tags: ['Products'], summary: 'Get price history, high/low stats, and seller offers' },
+    },
+    '/products/{id}/reviews': { post: { tags: ['Products'], summary: 'Submit a product review (Auth)' } },
+    '/ai/reviews/{productId}/analyze': {
+      post: { tags: ['AI'], summary: 'Run or retrieve cached AI review analysis' },
+    },
+    '/ai/reviews/{productId}/history': {
+      get: { tags: ['AI'], summary: 'Get saved review analysis history for a product' },
+    },
+    '/ai/compare': {
+      post: { tags: ['AI'], summary: 'Compare 2-4 products with AI report & personalized winner' },
+    },
+    '/ai/assistant/chat': {
+      post: { tags: ['AI'], summary: 'Chat with AI shopping assistant (budget & catalog grounded)' },
+    },
+    '/wishlist': {
+      get: { tags: ['Wishlist'], summary: 'Get user wishlist items' },
+      post: { tags: ['Wishlist'], summary: 'Add or update wishlist item with target price' },
+    },
+    '/wishlist/check-alerts': {
+      post: { tags: ['Wishlist'], summary: 'Evaluate target price alerts across wishlist' },
+    },
+    '/notifications': { get: { tags: ['Notifications'], summary: 'List user notifications' } },
+    '/dashboard': { get: { tags: ['Dashboard'], summary: 'Get user dashboard stats & activity' } },
+    '/admin/analytics': { get: { tags: ['Admin'], summary: 'Get platform analytics & AI usage stats' } },
+    '/admin/users': { get: { tags: ['Admin'], summary: 'List platform users' } },
+    '/admin/reviews': { get: { tags: ['Admin'], summary: 'List reviews for moderation' } },
+  },
+};
+
+router.get('/', (_req, res) => {
+  res.json({
+    success: true,
+    data: openApiSpec,
+  });
+});
+
+export default router;

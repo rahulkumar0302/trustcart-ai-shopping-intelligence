@@ -1,0 +1,120 @@
+import dotenv from 'dotenv';
+import { z } from 'zod';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(5000),
+  CLIENT_URL: z.string().min(1).default('http://localhost:5173'),
+  MONGODB_URI: z
+    .string()
+    .min(1)
+    .refine((v) => v.startsWith('mongodb://') || v.startsWith('mongodb+srv://'), {
+      message: 'MONGODB_URI must start with mongodb:// or mongodb+srv://',
+    })
+    .default('mongodb://127.0.0.1:27017/trustcart'),
+  JWT_SECRET: z.string().optional(),
+  JWT_EXPIRES_IN: z.string().default('7d'),
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  GEMINI_TIMEOUT_MS: z.coerce.number().int().min(3000).max(60000).default(20000),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_CALLBACK_URL: z.string().optional(),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_SECURE: z
+    .enum(['true', 'false', ''])
+    .optional()
+    .transform((v) => v === 'true'),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().default('TrustCart <noreply@trustcart.local>'),
+});
+
+const parsed = envSchema.safeParse(process.env);
+if (!parsed.success) {
+  console.error('Invalid environment configuration:', parsed.error.flatten().fieldErrors);
+  process.exit(1);
+}
+
+const data = parsed.data;
+
+const allowedOrigins = data.CLIENT_URL.split(',')
+  .map((u) => u.trim())
+  .filter(Boolean);
+
+for (const originUrl of allowedOrigins) {
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(originUrl);
+  } catch {
+    console.error(`FATAL: Invalid CLIENT_URL origin "${originUrl}".`);
+    process.exit(1);
+  }
+  if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+    console.error(`FATAL: CLIENT_URL origin "${originUrl}" must use http or https.`);
+    process.exit(1);
+  }
+}
+
+if (data.NODE_ENV === 'production') {
+  if (!data.JWT_SECRET || data.JWT_SECRET.trim().length < 32) {
+    console.error('FATAL: JWT_SECRET must be set (>= 32 chars) in production.');
+    process.exit(1);
+  }
+  if (!process.env.CLIENT_URL?.trim()) {
+    console.error('FATAL: CLIENT_URL must be explicitly set in production.');
+    process.exit(1);
+  }
+  if (!process.env.MONGODB_URI?.trim()) {
+    console.error('FATAL: MONGODB_URI must be explicitly set in production.');
+    process.exit(1);
+  }
+}
+
+// In development/test without a configured JWT_SECRET, generate an ephemeral per-process secret
+// so no hardcoded secret exists in source code.
+const resolvedJwtSecret =
+  data.JWT_SECRET && data.JWT_SECRET.trim().length >= 16
+    ? data.JWT_SECRET.trim()
+    : crypto.randomBytes(32).toString('hex');
+
+export const env = Object.freeze({
+  nodeEnv: data.NODE_ENV,
+  isDev: data.NODE_ENV === 'development',
+  isTest: data.NODE_ENV === 'test',
+  isProd: data.NODE_ENV === 'production',
+  port: data.PORT,
+  clientUrl: allowedOrigins[0],
+  allowedOrigins,
+  mongodbUri: data.MONGODB_URI,
+  jwtSecret: resolvedJwtSecret,
+  jwtExpiresIn: data.JWT_EXPIRES_IN,
+  geminiApiKey: data.GEMINI_API_KEY?.trim() || '',
+  geminiModel: data.GEMINI_MODEL,
+  geminiTimeoutMs: data.GEMINI_TIMEOUT_MS,
+  google: {
+    clientId: data.GOOGLE_CLIENT_ID?.trim() || '',
+    clientSecret: data.GOOGLE_CLIENT_SECRET?.trim() || '',
+    callbackUrl:
+      data.GOOGLE_CALLBACK_URL?.trim() || `http://localhost:${data.PORT}/api/auth/google/callback`,
+    enabled: Boolean(data.GOOGLE_CLIENT_ID?.trim() && data.GOOGLE_CLIENT_SECRET?.trim()),
+  },
+  smtp: {
+    host: data.SMTP_HOST?.trim() || '',
+    port: data.SMTP_PORT,
+    secure: Boolean(data.SMTP_SECURE),
+    user: data.SMTP_USER?.trim() || '',
+    pass: data.SMTP_PASS?.trim() || '',
+    from: data.SMTP_FROM,
+    enabled: Boolean(data.SMTP_HOST?.trim() && data.SMTP_USER?.trim() && data.SMTP_PASS?.trim()),
+  },
+});
