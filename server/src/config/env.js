@@ -37,6 +37,12 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().default('TrustCart <noreply@trustcart.local>'),
+  AMAZON_CREATORS_CREDENTIAL_ID: z.string().optional(),
+  AMAZON_CREATORS_CREDENTIAL_SECRET: z.string().optional(),
+  AMAZON_CREATORS_VERSION: z.enum(['2.1', '2.2', '2.3', '3.1', '3.2', '3.3']).default('3.2'),
+  AMAZON_PARTNER_TAG: z.string().optional(),
+  AMAZON_MARKETPLACE: z.string().trim().min(1).default('www.amazon.in'),
+  AMAZON_CACHE_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -116,5 +122,18 @@ export const env = Object.freeze({
     pass: data.SMTP_PASS?.trim() || '',
     from: data.SMTP_FROM,
     enabled: Boolean(data.SMTP_HOST?.trim() && data.SMTP_USER?.trim() && data.SMTP_PASS?.trim()),
+  },
+  amazon: {
+    credentialId: data.AMAZON_CREATORS_CREDENTIAL_ID?.trim() || '',
+    credentialSecret: data.AMAZON_CREATORS_CREDENTIAL_SECRET?.trim() || '',
+    version: data.AMAZON_CREATORS_VERSION,
+    partnerTag: data.AMAZON_PARTNER_TAG?.trim() || '',
+    marketplace: data.AMAZON_MARKETPLACE,
+    cacheTtlSeconds: data.AMAZON_CACHE_TTL_SECONDS,
+    enabled: Boolean(
+      data.AMAZON_CREATORS_CREDENTIAL_ID?.trim() &&
+        data.AMAZON_CREATORS_CREDENTIAL_SECRET?.trim() &&
+        data.AMAZON_PARTNER_TAG?.trim()
+    ),
   },
 });

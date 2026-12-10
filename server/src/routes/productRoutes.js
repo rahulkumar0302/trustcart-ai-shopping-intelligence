@@ -12,6 +12,7 @@ import {
 } from '../controllers/productController.js';
 import { optionalAuth, protect, requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
+import amazonRoutes from './amazonRoutes.js';
 import {
   createProductSchema,
   createReviewSchema,
@@ -23,6 +24,7 @@ import {
 const router = Router();
 
 router.get('/meta', getProductMetadata);
+router.use('/amazon', amazonRoutes);
 router.get('/', validate({ query: productQuerySchema }), listProducts);
 router.get('/:id', optionalAuth, getProductById);
 router.get('/:id/price-intelligence', getProductPriceIntelligence);

@@ -44,6 +44,10 @@ Interactive JSON OpenAPI summary is also served at `GET /api/docs`.
 | `DELETE` | `/products/:id` | Admin | Deletes product and associated reviews. |
 | `POST` | `/products/:id/reviews` | Bearer | Publishes a customer review and recomputes product rating. |
 | `POST` | `/products/reviews/:reviewId/flag` | Bearer | Flags a review for admin moderation. |
+| `GET` | `/products/amazon/status` | Public | Returns Amazon India Creators API configuration status (`enabled`, `marketplace`). |
+| `GET` | `/products/amazon/search` | Bearer | Live `SearchItems` query (`keywords`, `searchIndex`, `minPrice`, `maxPrice`, `sortBy`, `page`, `limit`). |
+| `GET` | `/products/amazon/items/:asin` | Bearer | Live `GetItems` lookup for a 10-character Amazon.in ASIN. |
+| `POST` | `/products/amazon/items/:asin/import` | Admin | Imports/updates a live Amazon.in ASIN into the TrustCart catalog and evaluates price alerts. |
 
 ---
 

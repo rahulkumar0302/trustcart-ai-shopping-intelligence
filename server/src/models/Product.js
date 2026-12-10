@@ -132,6 +132,31 @@ const productSchema = new mongoose.Schema(
       default: 'sample',
       index: true,
     },
+    asin: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      index: true,
+    },
+    affiliateUrl: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    availabilityStatus: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    lastLiveSyncAt: {
+      type: Date,
+    },
+    externalProvider: {
+      type: String,
+      enum: ['none', 'amazon_in'],
+      default: 'none',
+      index: true,
+    },
     isActive: {
       type: Boolean,
       default: true,
@@ -150,6 +175,13 @@ const productSchema = new mongoose.Schema(
 productSchema.index({ name: 'text', description: 'text', brand: 'text', tags: 'text' });
 productSchema.index({ category: 1, currentPrice: 1, averageRating: -1 });
 productSchema.index({ createdAt: -1 });
+productSchema.index(
+  { externalProvider: 1, asin: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { asin: { $exists: true, $type: 'string' } },
+  }
+);
 
 productSchema.pre('save', function syncPriceStats(next) {
   if (this.priceHistory && this.priceHistory.length > 0) {

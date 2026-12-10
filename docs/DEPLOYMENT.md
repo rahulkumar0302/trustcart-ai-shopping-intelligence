@@ -16,6 +16,7 @@
 3. **Optional Production Integrations**:
    - **Google OAuth 2.0**: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL=https://api.yourdomain.com/api/auth/google/callback`
    - **SMTP Email Alerts**: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
+   - **Amazon India Creators API (`www.amazon.in`)**: `AMAZON_CREATORS_CREDENTIAL_ID`, `AMAZON_CREATORS_CREDENTIAL_SECRET`, `AMAZON_CREATORS_VERSION` (`3.2` for LwA or `2.2` for Cognito), `AMAZON_PARTNER_TAG`, `AMAZON_MARKETPLACE=www.amazon.in`, `AMAZON_CACHE_TTL_SECONDS=3600`
 4. **Required Client Environment Variables**:
    - `VITE_API_URL=https://api.yourdomain.com/api` (or `/api` when served behind a same-origin reverse proxy)
 
@@ -29,6 +30,7 @@ cd server
 npm ci --omit=dev
 npm start
 ```
+Ensure `server/vendor/creatorsapi-nodejs-sdk/dist/` remains tracked in Git (while `node_modules/` stays ignored) so `npm ci --omit=dev` resolves `superagent` without requiring Babel devDependencies on Render.
 On first boot against an empty MongoDB database, `seedCatalogIfEmpty()` seeds sample categories, products, and reviews (`dataSource: 'sample'`). To create an initial admin account without hardcoding credentials, set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` temporarily in the server environment or promote an account directly in MongoDB (`role: 'admin'`).
 
 ### Frontend (`client/`)

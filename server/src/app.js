@@ -61,6 +61,8 @@ export function createApp() {
         aiMode: env.geminiApiKey ? 'gemini' : 'heuristic_fallback',
         googleOAuth: env.google.enabled,
         emailNotifications: env.smtp.enabled,
+        amazonIndiaEnabled: env.amazon.enabled,
+        amazonMarketplace: env.amazon.marketplace,
       },
     });
   });

@@ -12,6 +12,7 @@ import { PanelSkeleton } from './components/common/Skeletons';
 const HomePage = lazy(() => import('./pages/HomePage'));
 const ProductsPage = lazy(() => import('./pages/ProductsPage'));
 const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'));
+const AmazonProductDetailPage = lazy(() => import('./pages/AmazonProductDetailPage'));
 const ComparePage = lazy(() => import('./pages/ComparePage'));
 const AssistantPage = lazy(() => import('./pages/AssistantPage'));
 const WishlistPage = lazy(() => import('./pages/WishlistPage'));
@@ -71,6 +72,14 @@ export default function App() {
           <Route element={<AppLayout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/products" element={<ProductsPage />} />
+            <Route
+              path="/products/amazon/:asin"
+              element={
+                <ProtectedRoute>
+                  <AmazonProductDetailPage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/products/:id" element={<ProductDetailPage />} />
             <Route path="/compare" element={<ComparePage />} />
 

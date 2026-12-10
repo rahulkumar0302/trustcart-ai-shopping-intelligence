@@ -12,6 +12,7 @@ import { addToast } from '../store/slices/uiSlice';
 import { api } from '../services/api';
 import { EmptyState, ErrorState } from '../components/common/StateBlocks';
 import { PanelSkeleton } from '../components/common/Skeletons';
+import { formatPrice, getCurrencySymbol } from '../utils/formatPrice';
 
 export default function WishlistPage() {
   const dispatch = useDispatch();
@@ -132,8 +133,10 @@ export default function WishlistPage() {
                     </Link>
                     <p className="text-xs text-slate-500">
                       {p.brand} • Current:{' '}
-                      <strong className="text-navy-900">${p.currentPrice}</strong> • 90d Low: $
-                      {p.lowestRecordedPrice}
+                      <strong className="text-navy-900">
+                        {formatPrice(p.currentPrice, p.currency)}
+                      </strong>{' '}
+                      • 90d Low: {formatPrice(p.lowestRecordedPrice, p.currency)}
                     </p>
                     {targetReached && (
                       <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
@@ -145,7 +148,9 @@ export default function WishlistPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="text-xs font-semibold text-slate-600">Target ($):</label>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Target ({getCurrencySymbol(p.currency)}):
+                  </label>
                   <input
                     type="number"
                     min="0"

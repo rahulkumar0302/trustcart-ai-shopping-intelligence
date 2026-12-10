@@ -19,6 +19,8 @@ export const getAuthProviders = asyncHandler(async (_req, res) => {
       googleOAuthEnabled: env.google.enabled,
       emailNotificationsEnabled: env.smtp.enabled,
       geminiConfigured: Boolean(env.geminiApiKey),
+      amazonIndiaEnabled: env.amazon.enabled,
+      amazonMarketplace: env.amazon.marketplace,
     },
   });
 });

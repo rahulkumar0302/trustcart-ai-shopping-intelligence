@@ -44,6 +44,10 @@ const openApiSpec = {
       get: { tags: ['Products'], summary: 'Get price history, high/low stats, and seller offers' },
     },
     '/products/{id}/reviews': { post: { tags: ['Products'], summary: 'Submit a product review (Auth)' } },
+    '/products/amazon/status': { get: { tags: ['Products'], summary: 'Get Amazon India Creators API status' } },
+    '/products/amazon/search': { get: { tags: ['Products'], summary: 'Search live Amazon.in products (Auth)' } },
+    '/products/amazon/items/{asin}': { get: { tags: ['Products'], summary: 'Get live Amazon.in item by ASIN (Auth)' } },
+    '/products/amazon/items/{asin}/import': { post: { tags: ['Products'], summary: 'Import live Amazon.in ASIN into catalog (Admin)' } },
     '/ai/reviews/{productId}/analyze': {
       post: { tags: ['AI'], summary: 'Run or retrieve cached AI review analysis' },
     },

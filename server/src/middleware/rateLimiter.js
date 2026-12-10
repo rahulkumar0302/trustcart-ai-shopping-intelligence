@@ -41,3 +41,17 @@ export const aiRateLimiter = rateLimit({
     },
   },
 });
+
+export const amazonRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'AMAZON_RATE_LIMIT',
+      message: 'Too many Amazon catalog requests. Please wait a moment and try again.',
+    },
+  },
+});

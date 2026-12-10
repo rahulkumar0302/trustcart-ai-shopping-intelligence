@@ -5,6 +5,7 @@ import { toggleCompareProduct } from '../../store/slices/compareSlice';
 import { addWishlistItem, removeWishlistItem } from '../../store/slices/wishlistSlice';
 import { addToast } from '../../store/slices/uiSlice';
 import { DataSourceBadge } from '../common/StateBlocks';
+import { formatPrice } from '../../utils/formatPrice';
 
 export default function ProductCard({ product }) {
   const dispatch = useDispatch();
@@ -143,10 +144,12 @@ export default function ProductCard({ product }) {
 
         <div className="mt-auto flex items-end justify-between pt-4">
           <div>
-            <span className="text-lg font-bold text-navy-900">${product.currentPrice}</span>
+            <span className="text-lg font-bold text-navy-900">
+              {formatPrice(product.currentPrice, product.currency)}
+            </span>
             {product.originalPrice && product.originalPrice > product.currentPrice && (
               <span className="ml-2 text-xs text-slate-400 line-through">
-                ${product.originalPrice}
+                {formatPrice(product.originalPrice, product.currency)}
               </span>
             )}
           </div>

@@ -10,6 +10,7 @@ import {
 } from '../store/slices/compareSlice';
 import { addToast } from '../store/slices/uiSlice';
 import { EmptyState } from '../components/common/StateBlocks';
+import { formatPrice } from '../utils/formatPrice';
 
 const PRIORITY_CHOICES = ['value', 'price', 'rating', 'battery', 'performance', 'portability'];
 
@@ -102,7 +103,7 @@ export default function ComparePage() {
               .filter((p) => !compareItems.some((c) => c._id === p._id))
               .map((p) => (
                 <option key={p._id} value={p._id}>
-                  {p.name} (${p.currentPrice})
+                  {p.name} ({formatPrice(p.currentPrice, p.currency)})
                 </option>
               ))}
           </select>
@@ -283,7 +284,7 @@ export default function ComparePage() {
                   <td className="p-4 font-semibold text-slate-600">Current Price</td>
                   {comparedProducts.map((p) => (
                     <td key={p._id} className="p-4 text-lg font-extrabold text-navy-900">
-                      ${p.currentPrice}
+                      {formatPrice(p.currentPrice, p.currency)}
                     </td>
                   ))}
                 </tr>

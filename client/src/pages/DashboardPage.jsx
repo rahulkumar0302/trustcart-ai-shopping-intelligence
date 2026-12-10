@@ -12,6 +12,7 @@ import { api } from '../services/api';
 import { PanelSkeleton } from '../components/common/Skeletons';
 import { ErrorState } from '../components/common/StateBlocks';
 import ProductCard from '../components/products/ProductCard';
+import { formatPrice } from '../utils/formatPrice';
 
 export default function DashboardPage() {
   const [data, setData] = useState(null);
@@ -143,7 +144,10 @@ export default function DashboardPage() {
                       {pt.product.name}
                     </Link>
                     <p className="text-xs text-slate-500">
-                      Current: ${pt.currentPrice} • Target: ${pt.targetPrice ?? '—'}
+                      Current: {formatPrice(pt.currentPrice, pt.product.currency)} • Target:{' '}
+                      {pt.targetPrice !== undefined
+                        ? formatPrice(pt.targetPrice, pt.product.currency)
+                        : '—'}
                     </p>
                   </div>
                   <span

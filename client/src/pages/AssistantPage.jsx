@@ -4,6 +4,7 @@ import { useDispatch } from 'react-redux';
 import { Bot, DollarSign, MessageSquarePlus, Send, Sparkles, Star, Trash2 } from 'lucide-react';
 import { api } from '../services/api';
 import { addToast } from '../store/slices/uiSlice';
+import { formatPrice } from '../utils/formatPrice';
 
 const SAMPLE_PROMPTS = [
   'Best noise-canceling headphones under $350 for long flights',
@@ -219,7 +220,9 @@ export default function AssistantPage() {
                         >
                           <p className="line-clamp-2 text-xs font-bold text-navy-900">{rp.name}</p>
                           <div className="mt-1 flex items-center justify-between text-xs">
-                            <span className="font-bold text-emerald-700">${rp.price}</span>
+                            <span className="font-bold text-emerald-700">
+                              {formatPrice(rp.price, rp.currency || 'USD')}
+                            </span>
                             <span className="inline-flex items-center gap-0.5 text-amber-600">
                               <Star className="h-3 w-3 fill-current" />
                               {rp.rating?.toFixed(1)}
@@ -239,7 +242,7 @@ export default function AssistantPage() {
                           to={`/products/${alt.productId}`}
                           className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-700 hover:border-navy-700"
                         >
-                          Alternative: <strong>{alt.name}</strong> (${alt.price}) — {alt.tradeoff}
+                          Alternative: <strong>{alt.name}</strong> ({formatPrice(alt.price, alt.currency || 'USD')}) — {alt.tradeoff}
                         </Link>
                       ))}
                     </div>

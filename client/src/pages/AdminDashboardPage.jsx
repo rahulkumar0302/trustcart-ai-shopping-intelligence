@@ -15,6 +15,7 @@ import { api } from '../services/api';
 import { addToast } from '../store/slices/uiSlice';
 import { PanelSkeleton } from '../components/common/Skeletons';
 import { ErrorState } from '../components/common/StateBlocks';
+import { formatPrice } from '../utils/formatPrice';
 
 export default function AdminDashboardPage() {
   const dispatch = useDispatch();
@@ -124,7 +125,7 @@ export default function AdminDashboardPage() {
       dispatch(
         addToast({
           type: 'success',
-          title: `Updated price to $${nextPrice}`,
+          title: `Updated price to ${formatPrice(nextPrice, p.currency)}`,
           message: `Triggered ${res.data.data.alertsTriggered} wishlist alert(s).`,
         })
       );
@@ -406,7 +407,9 @@ export default function AdminDashboardPage() {
                       <span className="block text-[11px] font-normal text-slate-500">{p.brand}</span>
                     </td>
                     <td className="p-3 text-slate-600">{p.categoryName}</td>
-                    <td className="p-3 font-bold text-navy-900">${p.currentPrice}</td>
+                    <td className="p-3 font-bold text-navy-900">
+                      {formatPrice(p.currentPrice, p.currency)}
+                    </td>
                     <td className="p-3">
                       <div className="flex items-center gap-2">
                         <button
