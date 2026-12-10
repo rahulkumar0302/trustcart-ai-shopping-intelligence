@@ -22,6 +22,7 @@ import {
   toggleCompareProduct,
 } from '../store/slices/compareSlice';
 import { addToast } from '../store/slices/uiSlice';
+import ProductImage from '../components/common/ProductImage';
 import { DataSourceBadge, EmptyState } from '../components/common/StateBlocks';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -507,20 +508,13 @@ export default function ComparePage() {
                     isAiWinner ? 'border-brand ring-2 ring-brand/15' : 'hover:border-brand-border'
                   }`}
                 >
-                  <div className="relative h-44 overflow-hidden border-b border-line bg-canvas p-3">
-                    <Link to={`/products/${p._id}`} className="block h-full w-full">
-                      {p.images?.[0] ? (
-                        <img
-                          src={p.images[0]}
-                          alt={p.name}
-                          loading="lazy"
-                          className="h-full w-full rounded-xl object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center rounded-xl bg-brand-soft text-sm font-semibold text-brand">
-                          {p.brand}
-                        </div>
-                      )}
+                  <div className="relative aspect-[4/3] w-full overflow-hidden border-b border-line bg-canvas p-3">
+                    <Link to={`/products/${p._id}`} className="block h-full w-full overflow-hidden rounded-xl">
+                      <ProductImage
+                        images={p.images}
+                        alt={p.name}
+                        brand={p.brand}
+                      />
                     </Link>
 
                     <div className="absolute left-3 top-3 flex flex-wrap gap-1.5 pr-10">

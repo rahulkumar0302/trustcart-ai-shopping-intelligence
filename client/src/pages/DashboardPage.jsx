@@ -28,6 +28,7 @@ import {
 } from 'recharts';
 import { api } from '../services/api';
 import { PanelSkeleton } from '../components/common/Skeletons';
+import ProductImage from '../components/common/ProductImage';
 import { DataSourceBadge, ErrorState } from '../components/common/StateBlocks';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -408,19 +409,13 @@ export default function DashboardPage() {
                   to={`/products/${p._id}`}
                   className="group flex flex-col overflow-hidden rounded-xl border border-line bg-surface transition hover:border-brand-border hover:shadow-card-hover"
                 >
-                  <div className="relative h-36 bg-canvas">
-                    {p.images?.[0] ? (
-                      <img
-                        src={p.images[0]}
-                        alt={p.name}
-                        loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-xs font-semibold text-ink-secondary">
-                        {p.brand}
-                      </div>
-                    )}
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-canvas">
+                    <ProductImage
+                      images={p.images}
+                      alt={p.name}
+                      brand={p.brand}
+                      className="transition-transform duration-300 group-hover:scale-105"
+                    />
                     <div className="absolute left-2.5 top-2.5">
                       <DataSourceBadge source={p.dataSource} />
                     </div>

@@ -5,6 +5,7 @@ import { toggleCompareProduct } from '../../store/slices/compareSlice';
 import { addWishlistItem, removeWishlistItem } from '../../store/slices/wishlistSlice';
 import { addToast } from '../../store/slices/uiSlice';
 import { DataSourceBadge } from '../common/StateBlocks';
+import ProductImage from '../common/ProductImage';
 import { formatPrice } from '../../utils/formatPrice';
 
 export default function ProductCard({ product }) {
@@ -72,19 +73,13 @@ export default function ProductCard({ product }) {
 
   return (
     <div className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition-all hover:-translate-y-0.5 hover:border-brand-border hover:shadow-card-hover">
-      <Link to={`/products/${product._id}`} className="relative block h-48 overflow-hidden bg-canvas">
-        {product.images?.[0] ? (
-          <img
-            src={product.images[0]}
-            alt={product.name}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center bg-brand-soft text-sm font-semibold text-brand">
-            {product.brand}
-          </div>
-        )}
+      <Link to={`/products/${product._id}`} className="relative block aspect-[4/3] w-full overflow-hidden bg-canvas">
+        <ProductImage
+          images={product.images}
+          alt={product.name}
+          brand={product.brand}
+          className="transition-transform duration-300 group-hover:scale-105"
+        />
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
           {discountPct > 0 && (
             <span className="rounded-full bg-success px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm">

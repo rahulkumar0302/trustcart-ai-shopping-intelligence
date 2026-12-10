@@ -23,6 +23,13 @@ export function normalizeNameKey(value) {
     .toLowerCase();
 }
 
+function imagesMatch(currentImages, targetImages) {
+  const a = Array.isArray(currentImages) ? currentImages : [];
+  const b = Array.isArray(targetImages) ? targetImages : [];
+  if (a.length !== b.length) return false;
+  return a.every((url, idx) => url === b[idx]);
+}
+
 function withSession(query, session) {
   return session ? query.session(session) : query;
 }
@@ -109,17 +116,28 @@ export async function analyzeCatalogUpgradeDryRun({
     }
   }
 
-  const existingProducts = await Product.find().select('slug name').lean();
-  const existingSlugs = new Set(existingProducts.map((p) => p.slug.toLowerCase()));
-  const existingNames = new Set(existingProducts.map((p) => normalizeNameKey(p.name)));
+  const existingProducts = await Product.find().select('slug name images dataSource').lean();
+  const existingBySlug = new Map(existingProducts.map((p) => [p.slug.toLowerCase(), p]));
+  const existingByName = new Map(existingProducts.map((p) => [normalizeNameKey(p.name), p]));
+  const existingSlugs = new Set(existingBySlug.keys());
+  const existingNames = new Set(existingByName.keys());
 
   const candidatePool = [...buildFlagshipCandidates(rate), ...buildAdditional488CatalogProducts()];
   let insertedProducts = 0;
   let skippedDuplicates = 0;
+  let updatedProductImages = 0;
 
   for (const item of candidatePool) {
     const slugKey = item.slug.toLowerCase();
     const nameKey = normalizeNameKey(item.name);
+    const matched = existingBySlug.get(slugKey) || existingByName.get(nameKey);
+    if (matched) {
+      skippedDuplicates += 1;
+      if ((matched.dataSource || 'sample') === 'sample' && !imagesMatch(matched.images, item.images)) {
+        updatedProductImages += 1;
+      }
+      continue;
+    }
     if (existingSlugs.has(slugKey) || existingNames.has(nameKey)) {
       skippedDuplicates += 1;
       continue;
@@ -144,6 +162,7 @@ export async function analyzeCatalogUpgradeDryRun({
     categoriesToCreate,
     categoriesMatchedExistingCount: categoriesMatchedExisting.length,
     insertedProducts,
+    updatedProductImages,
     skippedDuplicates,
     totalProducts: existingTotal,
     projectedTotalProducts: existingTotal + insertedProducts,
@@ -298,19 +317,41 @@ async function executeCatalogUpgradeWrites({ rate, actor, session }) {
     categoriesUpserted += 1;
   }
 
-  // Deduplicate products across ALL existing DB products by BOTH slug AND normalized name
+  // Deduplicate products across ALL existing DB products by BOTH slug AND normalized name,
+  // and safely sync verified product-specific images onto matching sample records without altering IDs, prices, or reviews.
   const candidatePool = [...buildFlagshipCandidates(rate), ...buildAdditional488CatalogProducts()];
-  const existingDocs = await withSession(Product.find().select('slug name'), session).lean();
-  const existingSlugs = new Set(existingDocs.map((d) => d.slug.toLowerCase()));
-  const existingNames = new Set(existingDocs.map((d) => normalizeNameKey(d.name)));
+  const existingDocs = await withSession(
+    Product.find().select('_id slug name images dataSource'),
+    session
+  ).lean();
+  const existingBySlug = new Map(existingDocs.map((d) => [d.slug.toLowerCase(), d]));
+  const existingByName = new Map(existingDocs.map((d) => [normalizeNameKey(d.name), d]));
+  const existingSlugs = new Set(existingBySlug.keys());
+  const existingNames = new Set(existingByName.keys());
 
   let insertedProducts = 0;
   let skippedDuplicates = 0;
+  let updatedProductImages = 0;
+  const bulkImageUpdates = [];
   const bulkToInsert = [];
 
   for (const item of candidatePool) {
     const slugKey = item.slug.toLowerCase();
     const nameKey = normalizeNameKey(item.name);
+    const matched = existingBySlug.get(slugKey) || existingByName.get(nameKey);
+    if (matched) {
+      skippedDuplicates += 1;
+      if ((matched.dataSource || 'sample') === 'sample' && !imagesMatch(matched.images, item.images)) {
+        bulkImageUpdates.push({
+          updateOne: {
+            filter: { _id: matched._id },
+            update: { $set: { images: item.images } },
+          },
+        });
+        updatedProductImages += 1;
+      }
+      continue;
+    }
     if (existingSlugs.has(slugKey) || existingNames.has(nameKey)) {
       skippedDuplicates += 1;
       continue;
@@ -369,16 +410,21 @@ async function executeCatalogUpgradeWrites({ rate, actor, session }) {
     insertedProducts += inserted.length;
   }
 
-  if (insertedProducts > 0 || categoriesUpserted > 0) {
+  if (bulkImageUpdates.length > 0) {
+    await Product.bulkWrite(bulkImageUpdates, session ? { session, ordered: false } : { ordered: false });
+  }
+
+  if (insertedProducts > 0 || categoriesUpserted > 0 || updatedProductImages > 0) {
     await logAuditEvent({
       actor: actor || undefined,
       actorEmail: actor?.email || 'system@trustcart.local',
       actorRole: actor?.role || 'system',
       action: 'CATALOG_SEEDED_500',
       targetType: 'Product',
-      summary: `Upgraded catalog safely: ${insertedProducts} sample INR products added, ${categoriesUpserted} categories added`,
+      summary: `Upgraded catalog safely: ${insertedProducts} sample INR products added, ${updatedProductImages} product image arrays synced, ${categoriesUpserted} categories added`,
       metadata: {
         insertedProducts,
+        updatedProductImages,
         categoriesUpserted,
         skippedDuplicates,
         convertedProducts: conversion.convertedProducts,
@@ -398,6 +444,7 @@ async function executeCatalogUpgradeWrites({ rate, actor, session }) {
     ...conversion,
     categoriesUpserted,
     insertedProducts,
+    updatedProductImages,
     skippedDuplicates,
     totalProducts,
   };

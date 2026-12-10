@@ -430,6 +430,61 @@ describe('500-Product Catalog, INR Currency & Migration Safety Suite', () => {
     const unreviewedCount = allProducts.filter((p) => p.reviewCount === 0 && p.averageRating === 0).length;
     assert.equal(unreviewedCount, 488);
     assert.equal(allProducts.filter((p) => p.reviewCount > 0).length, 12);
+
+    // Product-specific curated images check across all 500 items
+    const primaryImgs = new Set(allProducts.map((p) => p.images?.[0]).filter(Boolean));
+    assert.ok(primaryImgs.size >= 200, `Expected >=200 distinct primary images across 500 products, got ${primaryImgs.size}`);
+    assert.ok(allProducts.every((p) => Array.isArray(p.images) && p.images.length >= 1 && p.images[0].startsWith('https://')));
+
+    const genericBookUrl = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=900&q=80';
+    const stationeriesWithBookImg = allProducts.filter(
+      (p) =>
+        (p.name.includes('Calculator') || p.name.includes('Fountain Pen') || p.name.includes('Desk Organizer') || p.name.includes('Fineliner')) &&
+        p.images[0] === genericBookUrl
+    );
+    assert.equal(stationeriesWithBookImg.length, 0, 'Calculators, pens, and desk organizers must not use generic book photos');
+  });
+
+  it('Safely syncs curated product-specific images onto stale sample records while preserving IDs, prices, reviews, and idempotency', async () => {
+    const staleBookUrl = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=900&q=80';
+    const calc = await Product.findOne({ name: /Scientific Graphing Calculator/i, dataSource: 'sample' });
+    assert.ok(calc);
+    const originalId = calc._id.toString();
+    const originalPrice = calc.currentPrice;
+    const expectedImages = [...calc.images];
+
+    // Simulate legacy repeated image in DB prior to migration
+    await Product.updateOne({ _id: calc._id }, { $set: { images: [staleBookUrl] } });
+
+    const dry = await upgradeCatalogToInr500({
+      rate: 84.5,
+      dryRun: true,
+      expectedDbName: TEST_DB_NAME,
+    });
+    assert.equal(dry.updatedProductImages, 1);
+    assert.equal(dry.insertedProducts, 0);
+
+    const applied = await upgradeCatalogToInr500({
+      rate: 84.5,
+      expectedDbName: TEST_DB_NAME,
+      allowNonTransactionalTestRun: true,
+    });
+    assert.equal(applied.updatedProductImages, 1);
+    assert.equal(applied.insertedProducts, 0);
+    assert.equal(applied.totalProducts, 500);
+
+    const refreshed = await Product.findById(originalId).lean();
+    assert.equal(refreshed._id.toString(), originalId);
+    assert.equal(refreshed.currentPrice, originalPrice);
+    assert.deepEqual(refreshed.images, expectedImages);
+
+    const secondPass = await upgradeCatalogToInr500({
+      rate: 84.5,
+      expectedDbName: TEST_DB_NAME,
+      allowNonTransactionalTestRun: true,
+    });
+    assert.equal(secondPass.updatedProductImages, 0);
+    assert.equal(secondPass.totalProducts, 500);
   });
 
   it('Supports 500-product pagination, category/availability filters, AI assistant INR discovery, and Super Admin import/export', async () => {

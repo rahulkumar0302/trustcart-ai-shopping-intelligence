@@ -14,6 +14,7 @@ import {
 import { api } from '../services/api';
 import { addToast } from '../store/slices/uiSlice';
 import { PanelSkeleton } from '../components/common/Skeletons';
+import ProductImage from '../components/common/ProductImage';
 import { DataSourceBadge, EmptyState, ErrorState } from '../components/common/StateBlocks';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -120,19 +121,15 @@ export default function AmazonProductDetailPage() {
         <CardBody className="grid gap-8 p-6 lg:grid-cols-12">
           {/* Images */}
           <div className="space-y-3 lg:col-span-5">
-            <div className="overflow-hidden rounded-2xl border border-line bg-white p-5">
-              {activeImg ? (
-                <img
-                  src={activeImg}
-                  alt={item.name}
-                  className="mx-auto h-80 w-full object-contain"
-                />
-              ) : (
-                <div className="flex h-80 items-center justify-center rounded-xl bg-canvas text-sm font-semibold text-ink-muted">
-                  <ShoppingBag className="mr-2 h-5 w-5" />
-                  No image provided
-                </div>
-              )}
+            <div className="aspect-[4/3] max-h-[380px] w-full overflow-hidden rounded-2xl border border-line bg-white p-5">
+              <ProductImage
+                src={activeImg}
+                images={item.images}
+                alt={item.name}
+                brand={item.brand || 'Amazon'}
+                fit="contain"
+                loading="eager"
+              />
             </div>
             {item.images?.length > 1 && (
               <div className="flex gap-2 overflow-x-auto pb-1">
@@ -147,7 +144,7 @@ export default function AmazonProductDetailPage() {
                         : 'border-line hover:border-brand-border'
                     }`}
                   >
-                    <img src={imgUrl} alt="" className="h-full w-full object-contain" />
+                    <ProductImage src={imgUrl} alt="" fit="contain" compact />
                   </button>
                 ))}
               </div>

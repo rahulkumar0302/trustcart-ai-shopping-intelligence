@@ -21,6 +21,7 @@ import { fetchNotifications } from '../store/slices/notificationsSlice';
 import { addToast } from '../store/slices/uiSlice';
 import { api } from '../services/api';
 import { DataSourceBadge, EmptyState, ErrorState } from '../components/common/StateBlocks';
+import ProductImage from '../components/common/ProductImage';
 import { PanelSkeleton } from '../components/common/Skeletons';
 import { Card, CardBody } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -178,19 +179,13 @@ export default function WishlistPage() {
                   <div className="flex flex-col gap-4 sm:flex-row">
                     <Link
                       to={`/products/${p._id}`}
-                      className="relative h-32 w-full shrink-0 overflow-hidden rounded-xl border border-line bg-canvas sm:w-32"
+                      className="relative aspect-square w-full shrink-0 overflow-hidden rounded-xl border border-line bg-canvas sm:h-32 sm:w-32"
                     >
-                      {p.images?.[0] ? (
-                        <img
-                          src={p.images[0]}
-                          alt={p.name}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center bg-brand-soft text-xs font-bold text-brand">
-                          {p.brand}
-                        </div>
-                      )}
+                      <ProductImage
+                        images={p.images}
+                        alt={p.name}
+                        brand={p.brand}
+                      />
                       {discountPct > 0 && (
                         <span className="absolute left-2 top-2 rounded-full bg-success px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
                           -{discountPct}%

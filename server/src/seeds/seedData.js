@@ -1,3 +1,5 @@
+import { FLAGSHIP_PRODUCT_IMAGES } from './productImageMap.js';
+
 function buildPriceHistory(basePrice, volatility = 0.14, days = 90) {
   const history = [];
   const now = Date.now();
@@ -614,9 +616,7 @@ export const seedProductsData = [
       'Semi-automatic stainless steel espresso machine with integrated conical burr grinder, assisted lever tamping, and PID digital temperature control.',
     currentPrice: 699,
     originalPrice: 899,
-    images: [
-      'https://images.unsplash.com/photo-1517668808822-9ebb02f2a0e6?auto=format&fit=crop&w=900&q=80',
-    ],
+    images: FLAGSHIP_PRODUCT_IMAGES['breville-barista-express-impress'],
     specifications: {
       Grinder: '25-setting integrated conical burr',
       Pressure: '15 bar Italian pump (9 bar extraction)',
@@ -674,9 +674,7 @@ export const seedProductsData = [
       'Quiet 360-degree H13 True HEPA air purifier rated for rooms up to 403 sq ft (4.8x/hr) with laser PM2.5 dust sensor and smartphone scheduling.',
     currentPrice: 189,
     originalPrice: 219,
-    images: [
-      'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=900&q=80',
-    ],
+    images: FLAGSHIP_PRODUCT_IMAGES['levoit-core-400s-air-purifier'],
     specifications: {
       Coverage: '403 sq ft (4.8 ACH) / 1,980 sq ft (1 ACH)',
       Filtration: '3-stage H13 True HEPA + Activated Carbon',

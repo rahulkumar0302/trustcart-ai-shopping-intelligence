@@ -19,6 +19,7 @@ import { clearCompare } from '../store/slices/compareSlice';
 import { api } from '../services/api';
 import ProductCard from '../components/products/ProductCard';
 import { ProductCardSkeleton } from '../components/common/Skeletons';
+import ProductImage from '../components/common/ProductImage';
 import { DataSourceBadge, EmptyState, ErrorState } from '../components/common/StateBlocks';
 import { Card, CardBody } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -688,20 +689,15 @@ export default function ProductsPage() {
                       >
                         <Link
                           to={`/products/amazon/${item.asin}`}
-                          className="relative block h-48 overflow-hidden bg-white p-4"
+                          className="relative block aspect-[4/3] w-full overflow-hidden bg-white p-4"
                         >
-                          {item.images?.[0] ? (
-                            <img
-                              src={item.images[0]}
-                              alt={item.name}
-                              loading="lazy"
-                              className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
-                            />
-                          ) : (
-                            <div className="flex h-full items-center justify-center rounded-xl bg-canvas text-xs font-medium text-ink-muted">
-                              No image
-                            </div>
-                          )}
+                          <ProductImage
+                            images={item.images}
+                            alt={item.name}
+                            brand={item.brand || 'Amazon'}
+                            fit="contain"
+                            className="transition-transform duration-300 group-hover:scale-105"
+                          />
                           <div className="absolute left-3 top-3">
                             <DataSourceBadge source="live" />
                           </div>

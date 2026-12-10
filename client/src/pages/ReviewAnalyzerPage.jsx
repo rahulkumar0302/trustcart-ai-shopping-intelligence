@@ -16,6 +16,7 @@ import {
 import { api } from '../services/api';
 import { addToast } from '../store/slices/uiSlice';
 import { PanelSkeleton } from '../components/common/Skeletons';
+import ProductImage from '../components/common/ProductImage';
 import { DataSourceBadge, EmptyState, ErrorState } from '../components/common/StateBlocks';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -319,18 +320,13 @@ export default function ReviewAnalyzerPage() {
             <Card>
               <CardBody className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div className="flex items-center gap-4">
-                  <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-line bg-canvas">
-                    {selectedProduct.images?.[0] ? (
-                      <img
-                        src={selectedProduct.images[0]}
-                        alt={selectedProduct.name}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center bg-brand-soft text-xs font-bold text-brand">
-                        {selectedProduct.brand}
-                      </div>
-                    )}
+                  <div className="aspect-square h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-line bg-canvas">
+                    <ProductImage
+                      images={selectedProduct.images}
+                      alt={selectedProduct.name}
+                      brand={selectedProduct.brand}
+                      compact
+                    />
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">

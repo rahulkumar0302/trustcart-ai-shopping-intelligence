@@ -1,3 +1,5 @@
+import { resolveProductImages } from './productImageMap.js';
+
 function slugifyCatalog(text) {
   return String(text)
     .toLowerCase()
@@ -537,7 +539,12 @@ export function buildAdditional488CatalogProducts() {
         currentPrice: price,
         currency: 'INR',
         availabilityStatus,
-        images: [spec.images[createdInCat % spec.images.length]],
+        images: resolveProductImages({
+          name,
+          slug,
+          brand,
+          categorySlug: spec.categorySlug,
+        }),
         specifications: spec.buildSpecs(brand, variant.label),
         tags: [...spec.tags, brand.toLowerCase()],
         averageRating: 0,

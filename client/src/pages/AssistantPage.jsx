@@ -19,6 +19,7 @@ import {
 import { api } from '../services/api';
 import { addToast } from '../store/slices/uiSlice';
 import { PanelSkeleton } from '../components/common/Skeletons';
+import ProductImage from '../components/common/ProductImage';
 import { ErrorState } from '../components/common/StateBlocks';
 import { Card, CardBody } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -496,20 +497,14 @@ export default function AssistantPage() {
                                 to={`/products/${rp.productId}`}
                                 className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:-translate-y-0.5 hover:border-brand-border hover:shadow-card-hover"
                               >
-                                <div className="h-28 w-full overflow-hidden border-b border-line bg-canvas">
-                                  {imgUrl ? (
-                                    <img
-                                      src={imgUrl}
-                                      alt={rp.name}
-                                      loading="lazy"
-                                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                    />
-                                  ) : (
-                                    <div className="flex h-full items-center justify-center bg-brand-soft text-xs font-semibold text-brand">
-                                      <ShoppingBag className="mr-1.5 h-4 w-4" />
-                                      {rp.brand || 'TrustCart'}
-                                    </div>
-                                  )}
+                                <div className="aspect-[16/10] w-full overflow-hidden border-b border-line bg-canvas">
+                                  <ProductImage
+                                    src={imgUrl}
+                                    images={full?.images || rp.images}
+                                    alt={rp.name}
+                                    brand={rp.brand || 'TrustCart'}
+                                    className="transition-transform duration-300 group-hover:scale-105"
+                                  />
                                 </div>
 
                                 <div className="flex flex-1 flex-col p-3">

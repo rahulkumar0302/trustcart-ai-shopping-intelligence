@@ -34,6 +34,7 @@ import { toggleCompareProduct } from '../store/slices/compareSlice';
 import { addToast } from '../store/slices/uiSlice';
 import { PanelSkeleton } from '../components/common/Skeletons';
 import { DataSourceBadge, ErrorState } from '../components/common/StateBlocks';
+import ProductImage from '../components/common/ProductImage';
 import ProductCard from '../components/products/ProductCard';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -228,18 +229,13 @@ export default function ProductDetailPage() {
       <Card>
         <CardBody className="grid gap-8 p-6 lg:grid-cols-12">
           <div className="lg:col-span-5">
-            <div className="overflow-hidden rounded-2xl border border-line bg-canvas">
-              {product.images?.[0] ? (
-                <img
-                  src={product.images[0]}
-                  alt={product.name}
-                  className="h-80 w-full object-cover sm:h-96"
-                />
-              ) : (
-                <div className="flex h-80 items-center justify-center bg-brand-soft text-lg font-semibold text-brand sm:h-96">
-                  {product.brand}
-                </div>
-              )}
+            <div className="aspect-[4/3] max-h-[420px] w-full overflow-hidden rounded-2xl border border-line bg-canvas">
+              <ProductImage
+                images={product.images}
+                alt={product.name}
+                brand={product.brand}
+                loading="eager"
+              />
             </div>
           </div>
 
