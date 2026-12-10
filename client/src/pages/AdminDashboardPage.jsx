@@ -1,21 +1,48 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import {
+  Activity,
   BarChart3,
+  CheckCircle2,
   FolderKanban,
   Package,
   Plus,
+  RefreshCw,
+  Server,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Users,
 } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { api } from '../services/api';
 import { addToast } from '../store/slices/uiSlice';
 import { PanelSkeleton } from '../components/common/Skeletons';
 import { ErrorState } from '../components/common/StateBlocks';
+import { Card, CardBody, CardHeader } from '../components/ui/Card';
+import { Badge } from '../components/ui/Badge';
+import { KpiCard } from '../components/ui/KpiCard';
+import { Button } from '../components/ui/Button';
 import { formatPrice } from '../utils/formatPrice';
+
+function formatUptime(seconds) {
+  if (!seconds && seconds !== 0) return '—';
+  const hrs = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  const secs = seconds % 60;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${secs}s`;
+  return `${secs}s`;
+}
 
 export default function AdminDashboardPage() {
   const dispatch = useDispatch();
@@ -24,10 +51,12 @@ export default function AdminDashboardPage() {
   const [error, setError] = useState('');
 
   const [analytics, setAnalytics] = useState(null);
+  const [health, setHealth] = useState(null);
   const [users, setUsers] = useState([]);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [reviewFilter, setReviewFilter] = useState('all');
 
   // Create Product Form
   const [newProduct, setNewProduct] = useState({
@@ -42,17 +71,20 @@ export default function AdminDashboardPage() {
 
   // Create Category Form
   const [newCategory, setNewCategory] = useState({ name: '', description: '' });
+  const [submittingProduct, setSubmittingProduct] = useState(false);
+  const [submittingCategory, setSubmittingCategory] = useState(false);
 
   const loadAdminData = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [aRes, uRes, pRes, cRes, rRes] = await Promise.all([
+      const [aRes, uRes, pRes, cRes, rRes, hRes] = await Promise.all([
         api.get('/admin/analytics'),
         api.get('/admin/users'),
         api.get('/admin/products'),
         api.get('/admin/categories'),
         api.get('/admin/reviews'),
+        api.get('/health').catch(() => null),
       ]);
       setAnalytics(aRes.data.data);
       setUsers(uRes.data.data.users || []);
@@ -63,6 +95,9 @@ export default function AdminDashboardPage() {
         setNewProduct((prev) => ({ ...prev, categoryId: prev.categoryId || cats[0]._id }));
       }
       setReviews(rRes.data.data.reviews || []);
+      if (hRes?.data?.data) {
+        setHealth(hRes.data.data);
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -97,6 +132,7 @@ export default function AdminDashboardPage() {
 
   const handleCreateProduct = async (e) => {
     e.preventDefault();
+    setSubmittingProduct(true);
     try {
       await api.post('/products', {
         ...newProduct,
@@ -115,6 +151,8 @@ export default function AdminDashboardPage() {
       loadAdminData();
     } catch (err) {
       dispatch(addToast({ type: 'error', title: 'Create product failed', message: err.message }));
+    } finally {
+      setSubmittingProduct(false);
     }
   };
 
@@ -147,6 +185,7 @@ export default function AdminDashboardPage() {
 
   const handleCreateCategory = async (e) => {
     e.preventDefault();
+    setSubmittingCategory(true);
     try {
       await api.post('/admin/categories', newCategory);
       setNewCategory({ name: '', description: '' });
@@ -154,6 +193,8 @@ export default function AdminDashboardPage() {
       loadAdminData();
     } catch (err) {
       dispatch(addToast({ type: 'error', title: 'Category creation failed', message: err.message }));
+    } finally {
+      setSubmittingCategory(false);
     }
   };
 
@@ -167,9 +208,14 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const filteredReviews = useMemo(() => {
+    if (reviewFilter === 'all') return reviews;
+    return reviews.filter((r) => r.moderationStatus === reviewFilter);
+  }, [reviews, reviewFilter]);
+
   if (loading) {
     return (
-      <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <PanelSkeleton rows={6} />
       </div>
     );
@@ -177,7 +223,7 @@ export default function AdminDashboardPage() {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-12">
+      <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
         <ErrorState message={error} onRetry={loadAdminData} />
       </div>
     );
@@ -192,32 +238,45 @@ export default function AdminDashboardPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-900 text-amber-300">
-          <ShieldCheck className="h-6 w-6" />
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      {/* Header */}
+      <div className="flex flex-col justify-between gap-4 border-b border-line pb-5 sm:flex-row sm:items-end">
+        <div className="flex items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+            <ShieldCheck className="h-6 w-6" />
+          </div>
+          <div>
+            <Badge variant="brand">Administrator Console</Badge>
+            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+              TrustCart Admin Control Center
+            </h1>
+            <p className="mt-0.5 text-xs text-ink-secondary">
+              Manage catalog, categories, users, suspicious review reports, system status, and AI
+              usage metrics.
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-2xl font-bold text-navy-900">TrustCart Admin Control Center</h1>
-          <p className="text-xs text-slate-500">
-            Manage catalog, categories, users, suspicious review reports, and AI usage metrics.
-          </p>
-        </div>
+
+        <Button type="button" variant="secondary" size="sm" onClick={loadAdminData}>
+          <RefreshCw className="h-4 w-4" />
+          Refresh Telemetry
+        </Button>
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+      <div className="flex flex-wrap gap-2">
         {tabs.map((t) => {
           const Icon = t.icon;
+          const active = tab === t.id;
           return (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-                tab === t.id
-                  ? 'bg-navy-900 text-white shadow'
-                  : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+                active
+                  ? 'bg-brand text-white shadow-sm'
+                  : 'border border-line bg-surface text-ink-secondary hover:bg-canvas hover:text-ink'
               }`}
             >
               <Icon className="h-4 w-4" />
@@ -229,372 +288,497 @@ export default function AdminDashboardPage() {
 
       {tab === 'analytics' && analytics && (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs font-semibold uppercase text-slate-500">Total Users</p>
-              <p className="mt-1 text-3xl font-extrabold text-navy-900">
-                {analytics.overview.totalUsers}
-              </p>
-              <p className="text-xs text-slate-500">{analytics.overview.activeUsers} active</p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs font-semibold uppercase text-slate-500">Catalog Products</p>
-              <p className="mt-1 text-3xl font-extrabold text-navy-900">
-                {analytics.overview.totalProducts}
-              </p>
-              <p className="text-xs text-slate-500">
-                Across {analytics.overview.totalCategories} categories
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs font-semibold uppercase text-slate-500">Flagged Reviews</p>
-              <p className="mt-1 text-3xl font-extrabold text-amber-600">
-                {analytics.overview.flaggedReviewsCount}
-              </p>
-              <p className="text-xs text-slate-500">
-                Out of {analytics.overview.totalReviews} total reviews
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs font-semibold uppercase text-slate-500">AI Reports Generated</p>
-              <p className="mt-1 text-3xl font-extrabold text-emerald-600">
-                {analytics.overview.totalAnalyses + analytics.overview.totalComparisons}
-              </p>
-              <p className="text-xs text-slate-500">
-                {analytics.overview.totalAnalyses} review + {analytics.overview.totalComparisons}{' '}
-                comparisons
-              </p>
-            </div>
+          {/* User & Product KPIs */}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiCard
+              label="Total Users"
+              value={analytics.overview.totalUsers}
+              subtext={`${analytics.overview.activeUsers} active account(s)`}
+              icon={Users}
+              tone="brand"
+            />
+            <KpiCard
+              label="Catalog Products"
+              value={analytics.overview.totalProducts}
+              subtext={`Across ${analytics.overview.totalCategories} categories`}
+              icon={Package}
+              tone="brand"
+            />
+            <KpiCard
+              label="Flagged Reviews"
+              value={analytics.overview.flaggedReviewsCount}
+              subtext={`Out of ${analytics.overview.totalReviews} total reviews`}
+              icon={ShieldAlert}
+              tone={analytics.overview.flaggedReviewsCount > 0 ? 'warning' : 'success'}
+            />
+            <KpiCard
+              label="AI Reports Generated"
+              value={analytics.overview.totalAnalyses + analytics.overview.totalComparisons}
+              subtext={`${analytics.overview.totalAnalyses} review + ${analytics.overview.totalComparisons} comparisons`}
+              icon={Sparkles}
+              tone="success"
+            />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div className="rounded-2xl border border-slate-200 bg-white p-6">
-              <h2 className="mb-4 text-base font-bold text-navy-900">Products by Category</h2>
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={analytics.categoryDistribution}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="category" tick={{ fontSize: 10 }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                    <Tooltip />
-                    <Bar dataKey="count" fill="#0A1128" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-6">
-              <h2 className="mb-4 text-base font-bold text-navy-900">AI Usage &amp; Latency Stats</h2>
-              {analytics.aiUsageBreakdown.length === 0 ? (
-                <p className="text-sm text-slate-500">No AI operations logged yet.</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 text-slate-500">
-                      <tr>
-                        <th className="py-2">Feature</th>
-                        <th className="py-2">Status</th>
-                        <th className="py-2">Count</th>
-                        <th className="py-2">Avg Latency</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {analytics.aiUsageBreakdown.map((row, i) => (
-                        <tr key={i}>
-                          <td className="py-2 font-semibold text-navy-900">{row.feature}</td>
-                          <td className="py-2 uppercase">{row.status}</td>
-                          <td className="py-2 font-bold">{row.count}</td>
-                          <td className="py-2">{row.avgLatencyMs} ms</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+          {/* System Status Panel (from real /api/health endpoint) */}
+          {health && (
+            <Card>
+              <CardHeader
+                icon={Server}
+                title="System Status & Integrations"
+                subtitle="Live server health, database connectivity, and provider configuration"
+                action={
+                  <Badge variant={health.status === 'healthy' ? 'success' : 'warning'}>
+                    <CheckCircle2 className="mr-1 h-3 w-3" />
+                    {health.status === 'healthy' ? 'System Healthy' : 'Degraded'}
+                  </Badge>
+                }
+              />
+              <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="rounded-xl border border-line bg-canvas p-3">
+                  <p className="text-[11px] font-medium uppercase text-ink-secondary">Database</p>
+                  <p className="mt-1 text-sm font-bold capitalize text-success">
+                    {health.database}
+                  </p>
                 </div>
-              )}
-            </div>
+                <div className="rounded-xl border border-line bg-canvas p-3">
+                  <p className="text-[11px] font-medium uppercase text-ink-secondary">Uptime</p>
+                  <p className="mt-1 text-sm font-bold text-ink">
+                    {formatUptime(health.uptimeSeconds)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-line bg-canvas p-3">
+                  <p className="text-[11px] font-medium uppercase text-ink-secondary">AI Engine</p>
+                  <p className="mt-1 text-sm font-bold text-brand">
+                    {health.aiMode === 'gemini' ? 'Gemini AI' : 'Heuristic Fallback'}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-line bg-canvas p-3">
+                  <p className="text-[11px] font-medium uppercase text-ink-secondary">
+                    Email / OAuth
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-ink-secondary">
+                    SMTP: {health.emailNotifications ? 'Enabled' : 'Disabled'} • OAuth:{' '}
+                    {health.googleOAuth ? 'Enabled' : 'Disabled'}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-line bg-canvas p-3">
+                  <p className="text-[11px] font-medium uppercase text-ink-secondary">
+                    Amazon India API
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-ink-secondary">
+                    {health.amazonIndiaEnabled
+                      ? `Live (${health.amazonMarketplace})`
+                      : 'Unconfigured'}
+                  </p>
+                </div>
+              </CardBody>
+            </Card>
+          )}
+
+          {/* Charts + AI Usage Breakdown */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader
+                icon={BarChart3}
+                title="Products by Category"
+                subtitle="Active catalog distribution across categories"
+              />
+              <CardBody>
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={analytics.categoryDistribution}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E7E9F0" />
+                      <XAxis dataKey="category" tick={{ fontSize: 10, fill: '#667085' }} stroke="#E7E9F0" />
+                      <YAxis
+                        allowDecimals={false}
+                        tick={{ fontSize: 11, fill: '#667085' }}
+                        stroke="#E7E9F0"
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          borderRadius: '12px',
+                          borderColor: '#E7E9F0',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Bar dataKey="count" fill="#5925DC" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader
+                icon={Activity}
+                title="AI Usage & Latency Stats"
+                subtitle="Aggregated execution status and latency across AI modules"
+              />
+              <CardBody className="p-0">
+                {analytics.aiUsageBreakdown.length === 0 ? (
+                  <p className="p-6 text-sm text-ink-secondary">No AI operations logged yet.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-line bg-canvas text-ink-secondary">
+                        <tr>
+                          <th className="px-4 py-2.5 font-semibold">Feature</th>
+                          <th className="px-4 py-2.5 font-semibold">Status</th>
+                          <th className="px-4 py-2.5 font-semibold">Count</th>
+                          <th className="px-4 py-2.5 font-semibold">Avg Latency</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {analytics.aiUsageBreakdown.map((row, i) => (
+                          <tr key={i} className="hover:bg-canvas/50">
+                            <td className="px-4 py-2.5 font-semibold capitalize text-ink">
+                              {row.feature.replace(/_/g, ' ')}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <Badge
+                                variant={
+                                  row.status === 'success'
+                                    ? 'success'
+                                    : row.status === 'cached'
+                                    ? 'brand'
+                                    : 'warning'
+                                }
+                                className="uppercase"
+                              >
+                                {row.status}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-2.5 font-bold text-ink">{row.count}</td>
+                            <td className="px-4 py-2.5 text-ink-secondary">
+                              {row.avgLatencyMs} ms
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardBody>
+            </Card>
           </div>
         </div>
       )}
 
       {tab === 'products' && (
         <div className="grid gap-6 lg:grid-cols-12">
-          <form
-            onSubmit={handleCreateProduct}
-            className="h-fit space-y-3 rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-4"
-          >
-            <h2 className="flex items-center gap-1.5 text-base font-bold text-navy-900">
-              <Plus className="h-4 w-4" />
-              Add Product
-            </h2>
-            <input
-              type="text"
-              required
-              placeholder="Product Name"
-              value={newProduct.name}
-              onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Brand"
-              value={newProduct.brand}
-              onChange={(e) => setNewProduct({ ...newProduct, brand: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <select
-              value={newProduct.categoryId}
-              onChange={(e) => setNewProduct({ ...newProduct, categoryId: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            >
-              {categories.map((c) => (
-                <option key={c._id} value={c._id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                required
-                min="1"
-                placeholder="Current Price ($)"
-                value={newProduct.currentPrice}
-                onChange={(e) => setNewProduct({ ...newProduct, currentPrice: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                type="number"
-                min="1"
-                placeholder="Original Price ($)"
-                value={newProduct.originalPrice}
-                onChange={(e) => setNewProduct({ ...newProduct, originalPrice: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <textarea
-              rows={3}
-              required
-              minLength={10}
-              placeholder="Product description..."
-              value={newProduct.description}
-              onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-navy-900 py-2 text-sm font-semibold text-white hover:bg-navy-800"
-            >
-              Create Product
-            </button>
-          </form>
+          <Card className="h-fit lg:col-span-4">
+            <CardHeader icon={Plus} title="Add Product" subtitle="Publish item to catalog" />
+            <CardBody>
+              <form onSubmit={handleCreateProduct} className="space-y-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="Product Name"
+                  value={newProduct.name}
+                  onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder="Brand"
+                  value={newProduct.brand}
+                  onChange={(e) => setNewProduct({ ...newProduct, brand: e.target.value })}
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
+                />
+                <select
+                  value={newProduct.categoryId}
+                  onChange={(e) => setNewProduct({ ...newProduct, categoryId: e.target.value })}
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                >
+                  {categories.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    placeholder="Current Price"
+                    value={newProduct.currentPrice}
+                    onChange={(e) => setNewProduct({ ...newProduct, currentPrice: e.target.value })}
+                    className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="Original Price"
+                    value={newProduct.originalPrice}
+                    onChange={(e) =>
+                      setNewProduct({ ...newProduct, originalPrice: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
+                  />
+                </div>
+                <textarea
+                  rows={3}
+                  required
+                  minLength={10}
+                  placeholder="Product description..."
+                  value={newProduct.description}
+                  onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })}
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
+                />
+                <Button type="submit" variant="primary" disabled={submittingProduct} className="w-full">
+                  {submittingProduct ? 'Creating...' : 'Create Product'}
+                </Button>
+              </form>
+            </CardBody>
+          </Card>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white lg:col-span-8">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
-                <tr>
-                  <th className="p-3">Product</th>
-                  <th className="p-3">Category</th>
-                  <th className="p-3">Price</th>
-                  <th className="p-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {products.map((p) => (
-                  <tr key={p._id}>
-                    <td className="p-3 font-semibold text-navy-900">
-                      {p.name}
-                      <span className="block text-[11px] font-normal text-slate-500">{p.brand}</span>
-                    </td>
-                    <td className="p-3 text-slate-600">{p.categoryName}</td>
-                    <td className="p-3 font-bold text-navy-900">
-                      {formatPrice(p.currentPrice, p.currency)}
-                    </td>
-                    <td className="p-3">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleDropProductPrice10(p)}
-                          className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
-                          title="Simulate 10% price drop & evaluate wishlist alerts"
-                        >
-                          -10% Price
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProduct(p._id)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Card className="lg:col-span-8">
+            <CardHeader
+              icon={Package}
+              title="Catalog Product Management"
+              subtitle="Simulate price drops to evaluate wishlist alerts or remove products"
+            />
+            <CardBody className="p-0">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[540px] text-left text-xs">
+                  <thead className="border-b border-line bg-canvas text-ink-secondary">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Product</th>
+                      <th className="px-4 py-3 font-semibold">Category</th>
+                      <th className="px-4 py-3 font-semibold">Price</th>
+                      <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {products.map((p) => (
+                      <tr key={p._id} className="hover:bg-canvas/50">
+                        <td className="px-4 py-3 font-semibold text-ink">
+                          {p.name}
+                          <span className="block text-[11px] font-normal text-ink-secondary">
+                            {p.brand}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-ink-secondary">{p.categoryName}</td>
+                        <td className="px-4 py-3 font-bold text-ink">
+                          {formatPrice(p.currentPrice, p.currency)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleDropProductPrice10(p)}
+                              className="rounded-lg bg-success-soft px-2.5 py-1 text-[11px] font-semibold text-success transition hover:bg-emerald-100"
+                              title="Simulate 10% price drop & evaluate wishlist alerts"
+                            >
+                              -10% Price
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteProduct(p._id)}
+                              className="rounded-lg p-1.5 text-ink-muted transition hover:bg-rose-50 hover:text-rose-600"
+                              aria-label={`Delete ${p.name}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardBody>
+          </Card>
         </div>
       )}
 
       {tab === 'categories' && (
         <div className="grid gap-6 md:grid-cols-12">
-          <form
-            onSubmit={handleCreateCategory}
-            className="h-fit space-y-3 rounded-2xl border border-slate-200 bg-white p-5 md:col-span-4"
-          >
-            <h2 className="text-base font-bold text-navy-900">Add Category</h2>
-            <input
-              type="text"
-              required
-              placeholder="Category Name"
-              value={newCategory.name}
-              onChange={(e) => setNewCategory({ ...newCategory, name: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <textarea
-              rows={2}
-              placeholder="Description"
-              value={newCategory.description}
-              onChange={(e) => setNewCategory({ ...newCategory, description: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-navy-900 py-2 text-sm font-semibold text-white"
-            >
-              Create Category
-            </button>
-          </form>
+          <Card className="h-fit md:col-span-4">
+            <CardHeader icon={Plus} title="Add Category" subtitle="Create catalog taxonomy" />
+            <CardBody>
+              <form onSubmit={handleCreateCategory} className="space-y-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="Category Name"
+                  value={newCategory.name}
+                  onChange={(e) => setNewCategory({ ...newCategory, name: e.target.value })}
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Description"
+                  value={newCategory.description}
+                  onChange={(e) => setNewCategory({ ...newCategory, description: e.target.value })}
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
+                />
+                <Button type="submit" variant="primary" disabled={submittingCategory} className="w-full">
+                  {submittingCategory ? 'Creating...' : 'Create Category'}
+                </Button>
+              </form>
+            </CardBody>
+          </Card>
+
           <div className="space-y-3 md:col-span-8">
             {categories.map((c) => (
-              <div
-                key={c._id}
-                className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4"
-              >
-                <div>
-                  <h3 className="text-sm font-bold text-navy-900">{c.name}</h3>
-                  <p className="text-xs text-slate-500">{c.description}</p>
-                </div>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                  {c.slug}
-                </span>
-              </div>
+              <Card key={c._id}>
+                <CardBody className="flex items-center justify-between gap-4 p-4">
+                  <div>
+                    <h3 className="text-sm font-bold text-ink">{c.name}</h3>
+                    <p className="mt-0.5 text-xs text-ink-secondary">{c.description}</p>
+                  </div>
+                  <Badge variant="neutral">{c.slug}</Badge>
+                </CardBody>
+              </Card>
             ))}
           </div>
         </div>
       )}
 
       {tab === 'reviews' && (
-        <div className="space-y-3">
-          {reviews.map((r) => (
-            <div
-              key={r._id}
-              className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center"
-            >
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-bold text-navy-900">{r.product?.name}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                      r.moderationStatus === 'flagged'
-                        ? 'bg-amber-100 text-amber-800'
-                        : r.moderationStatus === 'hidden'
-                        ? 'bg-rose-100 text-rose-800'
-                        : 'bg-emerald-100 text-emerald-800'
-                    }`}
-                  >
-                    {r.moderationStatus}
-                  </span>
-                  {r.suspiciousScore > 0 && (
-                    <span className="text-xs font-semibold text-amber-700">
-                      Pattern Score: {r.suspiciousScore}/100
-                    </span>
-                  )}
-                </div>
-                <p className="mt-1 text-xs font-semibold text-slate-800">
-                  {r.title} ({r.rating}/5 by {r.authorName})
-                </p>
-                <p className="mt-0.5 text-xs text-slate-600">{r.comment}</p>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleModerateReview(r._id, 'approved')}
-                  className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
-                >
-                  Approve
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleModerateReview(r._id, 'flagged')}
-                  className="rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
-                >
-                  Flag
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleModerateReview(r._id, 'hidden')}
-                  className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-                >
-                  Hide
-                </button>
-              </div>
-            </div>
-          ))}
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {['all', 'flagged', 'approved', 'hidden'].map((status) => (
+              <button
+                key={status}
+                type="button"
+                onClick={() => setReviewFilter(status)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition ${
+                  reviewFilter === status
+                    ? 'bg-brand text-white shadow-sm'
+                    : 'border border-line bg-surface text-ink-secondary hover:bg-canvas hover:text-ink'
+                }`}
+              >
+                {status}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-3">
+            {filteredReviews.map((r) => (
+              <Card key={r._id}>
+                <CardBody className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-ink">{r.product?.name}</span>
+                      <Badge
+                        variant={
+                          r.moderationStatus === 'flagged'
+                            ? 'warning'
+                            : r.moderationStatus === 'hidden'
+                            ? 'danger'
+                            : 'success'
+                        }
+                        className="uppercase"
+                      >
+                        {r.moderationStatus}
+                      </Badge>
+                      {r.suspiciousScore > 0 && (
+                        <span className="text-xs font-semibold text-amber-700">
+                          Pattern Score: {r.suspiciousScore}/100
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs font-semibold text-ink">
+                      {r.title} ({r.rating}/5 by {r.authorName})
+                    </p>
+                    <p className="mt-0.5 text-xs text-ink-secondary">{r.comment}</p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleModerateReview(r._id, 'approved')}
+                      className="rounded-xl bg-success-soft px-3 py-1.5 text-xs font-semibold text-success transition hover:bg-emerald-100"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleModerateReview(r._id, 'flagged')}
+                      className="rounded-xl bg-warning-soft px-3 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
+                    >
+                      Flag
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleModerateReview(r._id, 'hidden')}
+                      className="rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+                    >
+                      Hide
+                    </button>
+                  </div>
+                </CardBody>
+              </Card>
+            ))}
+          </div>
         </div>
       )}
 
       {tab === 'users' && (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
-              <tr>
-                <th className="p-3">Name</th>
-                <th className="p-3">Email</th>
-                <th className="p-3">Role</th>
-                <th className="p-3">Status</th>
-                <th className="p-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td className="p-3 font-semibold text-navy-900">{u.name}</td>
-                  <td className="p-3 text-slate-600">{u.email}</td>
-                  <td className="p-3 font-bold uppercase">{u.role}</td>
-                  <td className="p-3">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        u.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-                      }`}
-                    >
-                      {u.isActive ? 'Active' : 'Disabled'}
-                    </span>
-                  </td>
-                  <td className="p-3">
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleUserRole(u)}
-                        className="rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-slate-50"
-                      >
-                        Toggle Role
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleUserActive(u)}
-                        className="rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-slate-50"
-                      >
-                        {u.isActive ? 'Disable' : 'Enable'}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Card>
+          <CardHeader
+            icon={Users}
+            title="User Management"
+            subtitle="Manage account roles and active status across TrustCart"
+          />
+          <CardBody className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[600px] text-left text-xs">
+                <thead className="border-b border-line bg-canvas text-ink-secondary">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Name</th>
+                    <th className="px-4 py-3 font-semibold">Email</th>
+                    <th className="px-4 py-3 font-semibold">Role</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {users.map((u) => (
+                    <tr key={u.id} className="hover:bg-canvas/50">
+                      <td className="px-4 py-3 font-semibold text-ink">{u.name}</td>
+                      <td className="px-4 py-3 text-ink-secondary">{u.email}</td>
+                      <td className="px-4 py-3">
+                        <Badge variant={u.role === 'admin' ? 'brand' : 'neutral'} className="uppercase">
+                          {u.role}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge variant={u.isActive ? 'success' : 'danger'}>
+                          {u.isActive ? 'Active' : 'Disabled'}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleToggleUserRole(u)}
+                          >
+                            Toggle Role
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleToggleUserActive(u)}
+                          >
+                            {u.isActive ? 'Disable' : 'Enable'}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardBody>
+        </Card>
       )}
     </div>
   );

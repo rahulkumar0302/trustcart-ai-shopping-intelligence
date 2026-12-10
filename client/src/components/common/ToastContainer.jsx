@@ -11,17 +11,17 @@ const icons = {
 };
 
 const styles = {
-  success: 'border-emerald-500/30 bg-white text-slate-900',
-  error: 'border-rose-500/30 bg-white text-slate-900',
-  warning: 'border-amber-500/30 bg-white text-slate-900',
-  info: 'border-navy-700/20 bg-white text-slate-900',
+  success: 'border-emerald-500/30 bg-surface text-ink',
+  error: 'border-rose-500/30 bg-surface text-ink',
+  warning: 'border-amber-500/30 bg-surface text-ink',
+  info: 'border-brand-border bg-surface text-ink',
 };
 
 const iconColor = {
-  success: 'text-emerald-600',
+  success: 'text-success',
   error: 'text-rose-600',
-  warning: 'text-amber-600',
-  info: 'text-navy-700',
+  warning: 'text-warning',
+  info: 'text-brand',
 };
 
 export default function ToastContainer() {
@@ -41,7 +41,12 @@ export default function ToastContainer() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2 px-4 sm:px-0">
+    <div
+      role="region"
+      aria-live="polite"
+      aria-label="Toast notifications"
+      className="fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2 px-4 sm:px-0"
+    >
       {toasts.map((toast) => {
         const Icon = icons[toast.type] || Info;
         return (
@@ -51,13 +56,13 @@ export default function ToastContainer() {
           >
             <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${iconColor[toast.type] || iconColor.info}`} />
             <div className="min-w-0 flex-1">
-              {toast.title && <p className="text-sm font-semibold">{toast.title}</p>}
-              {toast.message && <p className="text-xs text-slate-600">{toast.message}</p>}
+              {toast.title && <p className="text-sm font-semibold text-ink">{toast.title}</p>}
+              {toast.message && <p className="text-xs text-ink-secondary">{toast.message}</p>}
             </div>
             <button
               type="button"
               onClick={() => dispatch(removeToast(toast.id))}
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="rounded-lg p-1 text-ink-muted hover:bg-canvas hover:text-ink"
               aria-label="Dismiss notification"
             >
               <X className="h-4 w-4" />

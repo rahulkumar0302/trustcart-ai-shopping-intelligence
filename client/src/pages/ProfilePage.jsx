@@ -4,6 +4,9 @@ import { Check, Shield, User as UserIcon } from 'lucide-react';
 import { updateProfile } from '../store/slices/authSlice';
 import { addToast } from '../store/slices/uiSlice';
 import { api } from '../services/api';
+import { Card, CardBody, CardHeader } from '../components/ui/Card';
+import { Badge } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
 
 const PRIORITY_OPTIONS = ['value', 'price', 'rating', 'battery', 'durability', 'performance'];
 
@@ -65,134 +68,142 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-navy-900 text-white">
+    <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="flex items-center gap-3.5 border-b border-line pb-5">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand">
           <UserIcon className="h-6 w-6" />
         </div>
         <div>
-          <h1 className="text-2xl font-bold text-navy-900">Account &amp; Shopping Priorities</h1>
-          <p className="text-sm text-slate-500">
-            {user?.email} • Role:{' '}
-            <span className="font-semibold uppercase text-navy-800">{user?.role}</span>
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">
+              Account &amp; Shopping Priorities
+            </h1>
+            <Badge variant="brand" className="uppercase">
+              {user?.role}
+            </Badge>
+          </div>
+          <p className="mt-0.5 text-sm text-ink-secondary">{user?.email}</p>
         </div>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
-        <form
-          onSubmit={handleSaveProfile}
-          className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-        >
-          <h2 className="text-lg font-bold text-navy-900">Profile &amp; AI Preferences</h2>
-          <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
-              Display Name
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              minLength={2}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-navy-700 focus:outline-none"
-            />
-          </div>
+        <Card>
+          <CardHeader title="Profile & AI Preferences" subtitle="Personalize comparison defaults" />
+          <CardBody>
+            <form onSubmit={handleSaveProfile} className="space-y-5">
+              <div>
+                <label
+                  htmlFor="profile-name"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-secondary"
+                >
+                  Display Name
+                </label>
+                <input
+                  id="profile-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  minLength={2}
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                />
+              </div>
 
-          <div>
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-600">
-              Default Comparison Priorities (up to 5)
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {PRIORITY_OPTIONS.map((opt) => {
-                const active = priorities.includes(opt);
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => togglePriority(opt)}
-                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition ${
-                      active
-                        ? 'bg-navy-900 text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
+              <div>
+                <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-ink-secondary">
+                  Default Comparison Priorities (up to 5)
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {PRIORITY_OPTIONS.map((opt) => {
+                    const active = priorities.includes(opt);
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => togglePriority(opt)}
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition ${
+                          active
+                            ? 'bg-brand text-white shadow-sm'
+                            : 'border border-line bg-canvas text-ink-secondary hover:border-brand-border hover:bg-brand-soft hover:text-brand'
+                        }`}
+                      >
+                        {active && <Check className="h-3 w-3" />}
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 text-sm text-ink-secondary">
+                <input
+                  type="checkbox"
+                  checked={emailNotifications}
+                  onChange={(e) => setEmailNotifications(e.target.checked)}
+                  className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
+                />
+                Receive price-drop email notifications (when SMTP is enabled)
+              </label>
+
+              <Button type="submit" variant="primary" disabled={saving} className="w-full">
+                {saving ? 'Saving...' : 'Save Preferences'}
+              </Button>
+            </form>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader icon={Shield} title="Security & Password" subtitle="Manage sign-in credentials" />
+          <CardBody>
+            {user?.authProvider === 'google' ? (
+              <p className="text-sm text-ink-secondary">
+                You signed in via Google OAuth. Password management is handled by your Google
+                account.
+              </p>
+            ) : (
+              <form onSubmit={handleChangePassword} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="current-password"
+                    className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-secondary"
                   >
-                    {active && <Check className="h-3 w-3" />}
-                    {opt}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <label className="flex items-center gap-2.5 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={emailNotifications}
-              onChange={(e) => setEmailNotifications(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-navy-900"
-            />
-            Receive price-drop email notifications (when SMTP is enabled)
-          </label>
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="w-full rounded-xl bg-navy-900 py-2.5 text-sm font-semibold text-white hover:bg-navy-800 disabled:opacity-60"
-          >
-            {saving ? 'Saving...' : 'Save Preferences'}
-          </button>
-        </form>
-
-        <form
-          onSubmit={handleChangePassword}
-          className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-        >
-          <div className="flex items-center gap-2">
-            <Shield className="h-5 w-5 text-navy-800" />
-            <h2 className="text-lg font-bold text-navy-900">Security &amp; Password</h2>
-          </div>
-          {user?.authProvider === 'google' ? (
-            <p className="text-sm text-slate-600">
-              You signed in via Google OAuth. Password management is handled by your Google account.
-            </p>
-          ) : (
-            <>
-              <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Current Password
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={pwForm.currentPassword}
-                  onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-navy-700 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  New Password
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={pwForm.newPassword}
-                  onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-navy-700 focus:outline-none"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={pwSaving}
-                className="w-full rounded-xl border border-navy-900 bg-white py-2.5 text-sm font-semibold text-navy-900 hover:bg-navy-900 hover:text-white disabled:opacity-60"
-              >
-                {pwSaving ? 'Updating...' : 'Update Password'}
-              </button>
-            </>
-          )}
-        </form>
+                    Current Password
+                  </label>
+                  <input
+                    id="current-password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={pwForm.currentPassword}
+                    onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                    className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="new-password"
+                    className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-secondary"
+                  >
+                    New Password
+                  </label>
+                  <input
+                    id="new-password"
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={pwForm.newPassword}
+                    onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                    className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                  />
+                </div>
+                <Button type="submit" variant="secondary" disabled={pwSaving} className="w-full">
+                  {pwSaving ? 'Updating...' : 'Update Password'}
+                </Button>
+              </form>
+            )}
+          </CardBody>
+        </Card>
       </div>
     </div>
   );

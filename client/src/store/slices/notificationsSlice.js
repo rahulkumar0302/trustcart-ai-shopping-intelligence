@@ -23,6 +23,19 @@ export const markAllNotificationsRead = createAsyncThunk('notifications/markAllR
   return true;
 });
 
+export const deleteNotification = createAsyncThunk('notifications/delete', async (id) => {
+  await api.delete(`/notifications/${id}`);
+  return id;
+});
+
+export const clearNotificationBatch = createAsyncThunk(
+  'notifications/clearBatch',
+  async (ids = []) => {
+    await Promise.all(ids.map((id) => api.delete(`/notifications/${id}`)));
+    return ids;
+  }
+);
+
 const notificationsSlice = createSlice({
   name: 'notifications',
   initialState: {
@@ -60,6 +73,18 @@ const notificationsSlice = createSlice({
       .addCase(markAllNotificationsRead.fulfilled, (state) => {
         state.items = state.items.map((n) => ({ ...n, isRead: true }));
         state.unreadCount = 0;
+      })
+      .addCase(deleteNotification.fulfilled, (state, action) => {
+        const target = state.items.find((n) => n._id === action.payload);
+        if (target && !target.isRead && state.unreadCount > 0) {
+          state.unreadCount -= 1;
+        }
+        state.items = state.items.filter((n) => n._id !== action.payload);
+      })
+      .addCase(clearNotificationBatch.fulfilled, (state, action) => {
+        const removedSet = new Set(action.payload);
+        state.items = state.items.filter((n) => !removedSet.has(n._id));
+        state.unreadCount = state.items.filter((n) => !n.isRead).length;
       });
   },
 });

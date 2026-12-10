@@ -14,6 +14,8 @@ const ProductsPage = lazy(() => import('./pages/ProductsPage'));
 const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'));
 const AmazonProductDetailPage = lazy(() => import('./pages/AmazonProductDetailPage'));
 const ComparePage = lazy(() => import('./pages/ComparePage'));
+const PriceIntelligencePage = lazy(() => import('./pages/PriceIntelligencePage'));
+const ReviewAnalyzerPage = lazy(() => import('./pages/ReviewAnalyzerPage'));
 const AssistantPage = lazy(() => import('./pages/AssistantPage'));
 const WishlistPage = lazy(() => import('./pages/WishlistPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
@@ -37,11 +39,11 @@ function RouteLoader() {
 function NotFoundPage() {
   return (
     <div className="mx-auto max-w-lg px-4 py-20 text-center">
-      <h1 className="text-4xl font-extrabold text-navy-900">404</h1>
-      <p className="mt-2 text-sm text-slate-600">The requested TrustCart page was not found.</p>
+      <h1 className="text-4xl font-bold text-ink">404</h1>
+      <p className="mt-2 text-sm text-ink-secondary">The requested TrustCart page was not found.</p>
       <Link
         to="/products"
-        className="mt-6 inline-block rounded-xl bg-navy-900 px-5 py-2.5 text-sm font-semibold text-white"
+        className="mt-6 inline-block rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-hover"
       >
         Browse Catalog
       </Link>
@@ -82,6 +84,8 @@ export default function App() {
             />
             <Route path="/products/:id" element={<ProductDetailPage />} />
             <Route path="/compare" element={<ComparePage />} />
+            <Route path="/price-intelligence" element={<PriceIntelligencePage />} />
+            <Route path="/review-analyzer" element={<ReviewAnalyzerPage />} />
 
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />

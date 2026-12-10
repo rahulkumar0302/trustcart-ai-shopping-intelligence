@@ -71,8 +71,8 @@ export default function ProductCard({ product }) {
   };
 
   return (
-    <div className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:border-navy-600/30 hover:shadow-md">
-      <Link to={`/products/${product._id}`} className="relative block h-48 overflow-hidden bg-slate-100">
+    <div className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition-all hover:-translate-y-0.5 hover:border-brand-border hover:shadow-card-hover">
+      <Link to={`/products/${product._id}`} className="relative block h-48 overflow-hidden bg-canvas">
         {product.images?.[0] ? (
           <img
             src={product.images[0]}
@@ -81,13 +81,13 @@ export default function ProductCard({ product }) {
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
         ) : (
-          <div className="flex h-full items-center justify-center bg-navy-900/5 text-sm font-medium text-navy-800">
+          <div className="flex h-full items-center justify-center bg-brand-soft text-sm font-semibold text-brand">
             {product.brand}
           </div>
         )}
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
           {discountPct > 0 && (
-            <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm">
+            <span className="rounded-full bg-success px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm">
               -{discountPct}%
             </span>
           )}
@@ -98,10 +98,10 @@ export default function ProductCard({ product }) {
             type="button"
             onClick={handleToggleWishlist}
             aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
-            className={`rounded-full p-2 shadow-sm backdrop-blur transition ${
+            className={`rounded-full p-2 shadow-sm ring-1 ring-line backdrop-blur transition ${
               isWishlisted
-                ? 'bg-rose-500 text-white'
-                : 'bg-white/90 text-slate-600 hover:bg-white hover:text-rose-500'
+                ? 'bg-rose-500 text-white ring-rose-500'
+                : 'bg-surface/95 text-ink-secondary hover:bg-surface hover:text-rose-500'
             }`}
           >
             <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current' : ''}`} />
@@ -110,10 +110,10 @@ export default function ProductCard({ product }) {
             type="button"
             onClick={handleToggleCompare}
             aria-label={isCompared ? 'Remove from comparison' : 'Add to comparison'}
-            className={`rounded-full p-2 shadow-sm backdrop-blur transition ${
+            className={`rounded-full p-2 shadow-sm ring-1 ring-line backdrop-blur transition ${
               isCompared
-                ? 'bg-navy-900 text-white'
-                : 'bg-white/90 text-slate-600 hover:bg-white hover:text-navy-900'
+                ? 'bg-brand text-white ring-brand'
+                : 'bg-surface/95 text-ink-secondary hover:bg-surface hover:text-brand'
             }`}
           >
             <GitCompare className="h-4 w-4" />
@@ -122,40 +122,40 @@ export default function ProductCard({ product }) {
       </Link>
 
       <div className="flex flex-1 flex-col p-4">
-        <div className="flex items-center justify-between text-xs text-slate-500">
-          <span className="font-semibold uppercase tracking-wide text-navy-700">
+        <div className="flex items-center justify-between gap-2 text-xs text-ink-secondary">
+          <span className="font-semibold uppercase tracking-wide text-brand">
             {product.brand}
           </span>
-          <span>{product.categoryName}</span>
+          <span className="truncate">{product.categoryName}</span>
         </div>
 
         <Link
           to={`/products/${product._id}`}
-          className="mt-1.5 line-clamp-2 text-sm font-semibold text-slate-900 hover:text-navy-700"
+          className="mt-1.5 line-clamp-2 text-sm font-semibold text-ink transition group-hover:text-brand"
         >
           {product.name}
         </Link>
 
-        <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-600">
+        <div className="mb-3 mt-2 flex items-center gap-1.5 text-xs text-ink-secondary">
           <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-          <span className="font-semibold text-slate-900">{product.averageRating?.toFixed(1) || '0.0'}</span>
+          <span className="font-semibold text-ink">{product.averageRating?.toFixed(1) || '0.0'}</span>
           <span>({product.reviewCount || 0} reviews)</span>
         </div>
 
-        <div className="mt-auto flex items-end justify-between pt-4">
-          <div>
-            <span className="text-lg font-bold text-navy-900">
+        <div className="mt-auto flex items-end justify-between gap-2 border-t border-line/70 pt-3.5">
+          <div className="min-w-0">
+            <span className="text-lg font-bold text-ink">
               {formatPrice(product.currentPrice, product.currency)}
             </span>
             {product.originalPrice && product.originalPrice > product.currentPrice && (
-              <span className="ml-2 text-xs text-slate-400 line-through">
+              <span className="ml-1.5 inline-block text-xs text-ink-muted line-through">
                 {formatPrice(product.originalPrice, product.currency)}
               </span>
             )}
           </div>
           <Link
             to={`/products/${product._id}`}
-            className="rounded-lg bg-navy-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-navy-800"
+            className="shrink-0 whitespace-nowrap rounded-xl bg-brand px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-hover"
           >
             Inspect AI
           </Link>
