@@ -136,10 +136,29 @@ export default function ProductCard({ product }) {
           {product.name}
         </Link>
 
-        <div className="mb-3 mt-2 flex items-center gap-1.5 text-xs text-ink-secondary">
-          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-          <span className="font-semibold text-ink">{product.averageRating?.toFixed(1) || '0.0'}</span>
-          <span>({product.reviewCount || 0} reviews)</span>
+        <div className="mb-3 mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+          {(product.reviewCount || 0) > 0 ? (
+            <div className="flex items-center gap-1.5">
+              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+              <span className="font-semibold text-ink">
+                {product.averageRating?.toFixed(1) || '0.0'}
+              </span>
+              <span>({product.reviewCount} reviews)</span>
+            </div>
+          ) : (
+            <span className="text-[11px] font-medium text-ink-muted">No reviews yet</span>
+          )}
+          <span
+            className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+              /out of stock/i.test(product.availabilityStatus || '')
+                ? 'bg-rose-50 text-rose-700'
+                : /limited/i.test(product.availabilityStatus || '')
+                ? 'bg-warning-soft text-amber-800'
+                : 'bg-success-soft text-success'
+            }`}
+          >
+            {product.availabilityStatus || 'In Stock'}
+          </span>
         </div>
 
         <div className="mt-auto flex items-end justify-between gap-2 border-t border-line/70 pt-3.5">

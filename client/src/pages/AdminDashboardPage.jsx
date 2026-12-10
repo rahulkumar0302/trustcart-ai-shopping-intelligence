@@ -55,6 +55,9 @@ export default function AdminDashboardPage() {
   const [health, setHealth] = useState(null);
   const [users, setUsers] = useState([]);
   const [products, setProducts] = useState([]);
+  const [productsTotal, setProductsTotal] = useState(0);
+  const [productPage, setProductPage] = useState(1);
+  const [productSearch, setProductSearch] = useState('');
   const [categories, setCategories] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [reviewFilter, setReviewFilter] = useState('all');
@@ -66,6 +69,8 @@ export default function AdminDashboardPage() {
     categoryId: '',
     currentPrice: '',
     originalPrice: '',
+    currency: 'INR',
+    availabilityStatus: 'In Stock',
     description: '',
     dataSource: 'admin_curated',
   });
@@ -82,7 +87,13 @@ export default function AdminDashboardPage() {
       const [aRes, uRes, pRes, cRes, rRes, hRes] = await Promise.all([
         api.get('/admin/analytics'),
         api.get('/admin/users'),
-        api.get('/admin/products'),
+        api.get('/admin/products', {
+          params: {
+            page: productPage,
+            limit: 25,
+            ...(productSearch.trim() ? { search: productSearch.trim() } : {}),
+          },
+        }),
         api.get('/admin/categories'),
         api.get('/admin/reviews'),
         api.get('/health').catch(() => null),
@@ -90,6 +101,7 @@ export default function AdminDashboardPage() {
       setAnalytics(aRes.data.data);
       setUsers(uRes.data.data.users || []);
       setProducts(pRes.data.data.products || []);
+      setProductsTotal(pRes.data.data.pagination?.total ?? (pRes.data.data.products || []).length);
       const cats = cRes.data.data.categories || [];
       setCategories(cats);
       if (cats[0]) {
@@ -104,7 +116,7 @@ export default function AdminDashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [productPage, productSearch]);
 
   useEffect(() => {
     loadAdminData();
@@ -214,7 +226,7 @@ export default function AdminDashboardPage() {
     return reviews.filter((r) => r.moderationStatus === reviewFilter);
   }, [reviews, reviewFilter]);
 
-  if (loading) {
+  if (loading && !analytics) {
     return (
       <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <PanelSkeleton rows={6} />
@@ -504,7 +516,7 @@ export default function AdminDashboardPage() {
                     type="number"
                     required
                     min="1"
-                    placeholder="Current Price"
+                    placeholder="Current Price (₹)"
                     value={newProduct.currentPrice}
                     onChange={(e) => setNewProduct({ ...newProduct, currentPrice: e.target.value })}
                     className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
@@ -512,7 +524,7 @@ export default function AdminDashboardPage() {
                   <input
                     type="number"
                     min="1"
-                    placeholder="Original Price"
+                    placeholder="Original Price (₹)"
                     value={newProduct.originalPrice}
                     onChange={(e) =>
                       setNewProduct({ ...newProduct, originalPrice: e.target.value })
@@ -539,8 +551,21 @@ export default function AdminDashboardPage() {
           <Card className="lg:col-span-8">
             <CardHeader
               icon={Package}
-              title="Catalog Product Management"
-              subtitle="Simulate price drops to evaluate wishlist alerts or remove products"
+              title={`Catalog Product Management (${productsTotal})`}
+              subtitle="Search products, simulate price drops to test wishlist alerts, or remove items"
+              action={
+                <input
+                  type="text"
+                  value={productSearch}
+                  onChange={(e) => {
+                    setProductSearch(e.target.value);
+                    setProductPage(1);
+                  }}
+                  placeholder="Search catalog..."
+                  aria-label="Search admin catalog products"
+                  className="w-44 rounded-xl border border-line bg-canvas px-3 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
+                />
+              }
             />
             <CardBody className="p-0">
               <div className="overflow-x-auto">
@@ -591,6 +616,33 @@ export default function AdminDashboardPage() {
                   </tbody>
                 </table>
               </div>
+              {productsTotal > 25 && (
+                <div className="flex items-center justify-between border-t border-line px-4 py-3 text-xs text-ink-secondary">
+                  <span>
+                    Page {productPage} of {Math.max(1, Math.ceil(productsTotal / 25))} ({productsTotal} items)
+                  </span>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={productPage <= 1}
+                      onClick={() => setProductPage((p) => Math.max(1, p - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={productPage >= Math.ceil(productsTotal / 25)}
+                      onClick={() => setProductPage((p) => p + 1)}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              )}
             </CardBody>
           </Card>
         </div>

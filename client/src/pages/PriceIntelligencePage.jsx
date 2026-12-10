@@ -55,11 +55,17 @@ export default function PriceIntelligencePage() {
   const [savingAlert, setSavingAlert] = useState(false);
   const [checkingAlerts, setCheckingAlerts] = useState(false);
 
-  const loadCatalog = useCallback(async () => {
+  const loadCatalog = useCallback(async (searchQuery = '') => {
     setLoadingCatalog(true);
     setCatalogError('');
     try {
-      const res = await api.get('/products', { params: { limit: 40, sort: 'popular' } });
+      const res = await api.get('/products', {
+        params: {
+          ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
+          limit: 40,
+          sort: 'popular',
+        },
+      });
       const prods = res.data.data.products || [];
       setCatalog(prods);
       setSelectedProductId((prev) => prev || initialProductId || prods[0]?._id || '');
@@ -71,8 +77,11 @@ export default function PriceIntelligencePage() {
   }, [initialProductId]);
 
   useEffect(() => {
-    loadCatalog();
-  }, [loadCatalog]);
+    const timer = setTimeout(() => {
+      loadCatalog(productSearch);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [loadCatalog, productSearch]);
 
   const loadPriceIntelligence = useCallback(async (productId) => {
     if (!productId) {
@@ -241,7 +250,7 @@ export default function PriceIntelligencePage() {
           subtitle="Search the catalog or choose a product to inspect historical price bounds and seller offers"
         />
         <CardBody className="space-y-4">
-          {loadingCatalog ? (
+          {loadingCatalog && catalog.length === 0 ? (
             <PanelSkeleton rows={2} />
           ) : catalogError ? (
             <ErrorState message={catalogError} onRetry={loadCatalog} />

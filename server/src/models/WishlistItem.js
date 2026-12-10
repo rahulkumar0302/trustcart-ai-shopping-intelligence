@@ -18,6 +18,15 @@ const wishlistItemSchema = new mongoose.Schema(
       type: Number,
       min: 0,
     },
+    targetCurrency: {
+      type: String,
+      trim: true,
+      uppercase: true,
+    },
+    originalTargetPrice: {
+      type: Number,
+      min: 0,
+    },
     notifyOnDrop: {
       type: Boolean,
       default: true,

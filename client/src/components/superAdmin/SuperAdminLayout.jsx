@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Package,
   ShieldAlert,
   ShieldCheck,
   ShieldEllipsis,
@@ -23,6 +24,7 @@ import { Badge } from '../ui/Badge';
 export const SUPER_ADMIN_SECTIONS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'users', label: 'User Management', icon: Users },
+  { id: 'catalog', label: 'Catalog & Categories', icon: Package },
   { id: 'subscriptions', label: 'Subscriptions & Quotas', icon: CreditCard },
   { id: 'ai-usage', label: 'AI Monitoring', icon: Activity },
   { id: 'audit', label: 'Security & Audit Logs', icon: ShieldAlert },

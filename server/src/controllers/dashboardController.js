@@ -19,12 +19,12 @@ export const getUserDashboard = asyncHandler(async (req, res) => {
   ] = await Promise.all([
     WishlistItem.find({ user: userId }).populate('product').sort({ createdAt: -1 }).lean(),
     ReviewAnalysis.find({ user: userId })
-      .populate('product', 'name brand currentPrice images averageRating')
+      .populate('product', 'name brand currentPrice currency images averageRating')
       .sort({ createdAt: -1 })
       .limit(8)
       .lean(),
     Comparison.find({ user: userId })
-      .populate('products', 'name brand currentPrice images averageRating')
+      .populate('products', 'name brand currentPrice currency images averageRating')
       .sort({ createdAt: -1 })
       .limit(6)
       .lean(),

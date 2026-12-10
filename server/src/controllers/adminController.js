@@ -238,11 +238,46 @@ export const updateAdminUser = asyncHandler(async (req, res) => {
   });
 });
 
-export const listAdminProducts = asyncHandler(async (_req, res) => {
-  const products = await Product.find().sort({ createdAt: -1 }).limit(200).lean();
+export const listAdminProducts = asyncHandler(async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
+  const search = req.query.search?.trim();
+  const category = req.query.category?.trim();
+
+  const filter = {};
+  if (search) {
+    const safe = escapeRegex(search);
+    filter.$or = [
+      { name: { $regex: safe, $options: 'i' } },
+      { brand: { $regex: safe, $options: 'i' } },
+      { categoryName: { $regex: safe, $options: 'i' } },
+    ];
+  }
+  if (category) {
+    if (/^[0-9a-fA-F]{24}$/.test(category)) {
+      filter.category = category;
+    } else {
+      filter.categoryName = { $regex: `^${escapeRegex(category)}$`, $options: 'i' };
+    }
+  }
+
+  const skip = (page - 1) * limit;
+  const [products, total] = await Promise.all([
+    Product.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Product.countDocuments(filter),
+  ]);
+
   res.json({
     success: true,
-    data: { products },
+    data: {
+      products,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    },
   });
 });
 

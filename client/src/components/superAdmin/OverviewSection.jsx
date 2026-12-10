@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   CreditCard,
+  Package,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -44,7 +45,7 @@ export default function OverviewSection({ onNavigateTab, onAuthError }) {
   if (error) return <ErrorState message={error} onRetry={loadOverview} />;
   if (!data) return null;
 
-  const { users, aiUsage, subscriptions, recentAuditEvents } = data;
+  const { users, aiUsage, subscriptions, catalog, recentAuditEvents } = data;
   const aiStatus = aiUsage.statusCounts || {};
   const failedCalls = (aiStatus.timeout || 0) + (aiStatus.quota_exceeded || 0) + (aiStatus.error || 0);
 
@@ -54,7 +55,7 @@ export default function OverviewSection({ onNavigateTab, onAuthError }) {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-ink">Super Admin Overview</h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Real-time user, entitlement, AI telemetry, and audit posture across TrustCart.
+            Real-time user, catalog, entitlement, AI telemetry, and audit posture across TrustCart.
           </p>
         </div>
         <Button type="button" variant="secondary" size="sm" onClick={loadOverview}>
@@ -64,12 +65,19 @@ export default function OverviewSection({ onNavigateTab, onAuthError }) {
       </div>
 
       {/* Top KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <KpiCard
           label="Total Users"
           value={users.totalUsers}
           subtext={`${users.activeUsers} active • ${users.inactiveUsers} inactive`}
           icon={Users}
+          tone="brand"
+        />
+        <KpiCard
+          label="Catalog Products"
+          value={catalog?.totalProducts ?? 0}
+          subtext={`${catalog?.inrProductsCount ?? 0} INR • ${catalog?.categoriesCount ?? 0} categories`}
+          icon={Package}
           tone="brand"
         />
         <KpiCard

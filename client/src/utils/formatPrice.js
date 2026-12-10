@@ -1,8 +1,8 @@
-export function formatPrice(amount, currency = 'USD', fallback = '—') {
+export function formatPrice(amount, currency = 'INR', fallback = '—') {
   if (amount === null || amount === undefined || Number.isNaN(Number(amount))) {
     return fallback;
   }
-  const code = String(currency || 'USD').toUpperCase();
+  const code = String(currency || 'INR').toUpperCase();
   const locale = code === 'INR' ? 'en-IN' : 'en-US';
   try {
     return new Intl.NumberFormat(locale, {
@@ -16,6 +16,6 @@ export function formatPrice(amount, currency = 'USD', fallback = '—') {
   }
 }
 
-export function getCurrencySymbol(currency = 'USD') {
-  return String(currency || 'USD').toUpperCase() === 'INR' ? '₹' : '$';
+export function getCurrencySymbol(currency = 'INR') {
+  return String(currency || 'INR').toUpperCase() === 'INR' ? '₹' : '$';
 }

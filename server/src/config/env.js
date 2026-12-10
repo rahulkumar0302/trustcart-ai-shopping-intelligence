@@ -43,6 +43,7 @@ const envSchema = z.object({
   AMAZON_PARTNER_TAG: z.string().optional(),
   AMAZON_MARKETPLACE: z.string().trim().min(1).default('www.amazon.in'),
   AMAZON_CACHE_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
+  USD_TO_INR_RATE: z.coerce.number().positive().default(84.5),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -100,6 +101,7 @@ export const env = Object.freeze({
   isDev: data.NODE_ENV === 'development',
   isTest: data.NODE_ENV === 'test',
   isProd: data.NODE_ENV === 'production',
+  usdToInrRate: data.USD_TO_INR_RATE,
   port: data.PORT,
   clientUrl: normalizedOrigins[0],
   allowedOrigins: normalizedOrigins,

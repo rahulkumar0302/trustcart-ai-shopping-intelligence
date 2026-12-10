@@ -83,6 +83,9 @@ const openApiSpec = {
     '/super-admin/audit-logs': { get: { tags: ['Super Admin'], summary: 'Searchable append-only audit logs' } },
     '/super-admin/audit-logs/export': { get: { tags: ['Super Admin'], summary: 'Sanitized CSV export of filtered audit logs' } },
     '/super-admin/security-summary': { get: { tags: ['Super Admin'], summary: 'Real DB-backed security & failed-login telemetry' } },
+    '/super-admin/products': { get: { tags: ['Super Admin'], summary: 'Paginated catalog management listing for Super Admin' } },
+    '/super-admin/products/import': { post: { tags: ['Super Admin'], summary: 'Validated bulk product import with deduplication & audit log' } },
+    '/super-admin/products/export': { get: { tags: ['Super Admin'], summary: 'Sanitized CSV/JSON product catalog export' } },
   },
 };
 

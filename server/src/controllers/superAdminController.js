@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { User } from '../models/User.js';
+import { Product } from '../models/Product.js';
+import { Category } from '../models/Category.js';
 import { Subscription } from '../models/Subscription.js';
 import { AIUsageLog } from '../models/AIUsageLog.js';
 import { AuditLog } from '../models/AuditLog.js';
@@ -123,6 +125,11 @@ export const getSuperAdminOverview = asyncHandler(async (_req, res) => {
     subStatusGroups,
     totalSubscriptionRecords,
     recentAuditDocs,
+    totalProducts,
+    activeProducts,
+    categoriesCount,
+    inrProductsCount,
+    usdProductsCount,
   ] = await Promise.all([
     User.countDocuments(),
     User.countDocuments({ isActive: true }),
@@ -151,6 +158,11 @@ export const getSuperAdminOverview = asyncHandler(async (_req, res) => {
     Subscription.aggregate([{ $group: { _id: '$billingStatus', count: { $sum: 1 } } }]),
     Subscription.countDocuments(),
     AuditLog.find().sort({ createdAt: -1 }).limit(10).lean(),
+    Product.countDocuments(),
+    Product.countDocuments({ isActive: true }),
+    Category.countDocuments(),
+    Product.countDocuments({ currency: 'INR' }),
+    Product.countDocuments({ currency: 'USD' }),
   ]);
 
   const roleCounts = { user: 0, admin: 0, super_admin: 0 };
@@ -220,6 +232,14 @@ export const getSuperAdminOverview = asyncHandler(async (_req, res) => {
         byTier: subByTier,
         byBillingStatus: subByStatus,
         paymentProviderConfigured: false,
+      },
+      catalog: {
+        totalProducts,
+        activeProducts,
+        inactiveProducts: Math.max(0, totalProducts - activeProducts),
+        categoriesCount,
+        inrProductsCount,
+        usdProductsCount,
       },
       recentAuditEvents: recentAuditDocs.map(toSafeAuditEntry),
     },
@@ -919,4 +939,282 @@ export const getSuperAdminSecuritySummary = asyncHandler(async (_req, res) => {
       },
     },
   });
+});
+
+function buildSuperAdminProductFilter({ search, category, availability, dataSource }) {
+  const filter = {};
+  if (search) {
+    const safe = escapeRegex(search);
+    filter.$or = [
+      { name: { $regex: safe, $options: 'i' } },
+      { brand: { $regex: safe, $options: 'i' } },
+      { categoryName: { $regex: safe, $options: 'i' } },
+      { slug: { $regex: safe, $options: 'i' } },
+    ];
+  }
+  if (category) {
+    if (/^[0-9a-fA-F]{24}$/.test(category)) {
+      filter.category = new mongoose.Types.ObjectId(category);
+    } else {
+      filter.categoryName = { $regex: `^${escapeRegex(category)}$`, $options: 'i' };
+    }
+  }
+  if (availability) {
+    filter.availabilityStatus = { $regex: `^${escapeRegex(availability)}$`, $options: 'i' };
+  }
+  if (dataSource) {
+    filter.dataSource = dataSource;
+  }
+  return filter;
+}
+
+function slugifyCatalogImport(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export const listSuperAdminProducts = asyncHandler(async (req, res) => {
+  const { page, limit, sort, ...filterParams } = req.query;
+  const filter = buildSuperAdminProductFilter(filterParams);
+
+  const sortMap = {
+    newest: { createdAt: -1 },
+    price_asc: { currentPrice: 1 },
+    price_desc: { currentPrice: -1 },
+    rating_desc: { averageRating: -1, reviewCount: -1 },
+    name_asc: { name: 1 },
+  };
+
+  const skip = (page - 1) * limit;
+  const [products, total, categories, totalProducts, activeProducts, inrProductsCount] =
+    await Promise.all([
+      Product.find(filter).sort(sortMap[sort] || sortMap.newest).skip(skip).limit(limit).lean(),
+      Product.countDocuments(filter),
+      Category.find().sort({ name: 1 }).lean(),
+      Product.countDocuments(),
+      Product.countDocuments({ isActive: true }),
+      Product.countDocuments({ currency: 'INR' }),
+    ]);
+
+  res.json({
+    success: true,
+    data: {
+      summary: {
+        totalProducts,
+        activeProducts,
+        inrProductsCount,
+        categoriesCount: categories.length,
+      },
+      categories,
+      products,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    },
+  });
+});
+
+export const importSuperAdminProducts = asyncHandler(async (req, res) => {
+  const { items, dataSource } = req.body;
+  const categories = await Category.find().lean();
+  const byId = new Map(categories.map((c) => [c._id.toString(), c]));
+  const bySlug = new Map(categories.map((c) => [c.slug.toLowerCase(), c]));
+  const byName = new Map(categories.map((c) => [c.name.toLowerCase(), c]));
+
+  const existingDocs = await Product.find().select('slug name').lean();
+  const existingSlugs = new Set(existingDocs.map((p) => p.slug.toLowerCase()));
+  const existingNames = new Set(existingDocs.map((p) => p.name.toLowerCase()));
+
+  const docsToInsert = [];
+  const skipped = [];
+  const errors = [];
+
+  for (let idx = 0; idx < items.length; idx += 1) {
+    const row = items[idx];
+    const resolvedCategory =
+      (row.categoryId && byId.get(row.categoryId)) ||
+      (row.categorySlug && bySlug.get(row.categorySlug.toLowerCase())) ||
+      (row.categoryName && byName.get(row.categoryName.toLowerCase())) ||
+      null;
+
+    if (!resolvedCategory) {
+      errors.push({ index: idx, name: row.name, reason: 'Category not found' });
+      continue;
+    }
+
+    const baseSlug = slugifyCatalogImport(row.name);
+    if (!baseSlug) {
+      errors.push({ index: idx, name: row.name, reason: 'Invalid product slug' });
+      continue;
+    }
+
+    if (existingSlugs.has(baseSlug) || existingNames.has(row.name.toLowerCase())) {
+      skipped.push({ index: idx, name: row.name, reason: 'Duplicate product name or slug' });
+      continue;
+    }
+
+    existingSlugs.add(baseSlug);
+    existingNames.add(row.name.toLowerCase());
+
+    const inStock = !/out of stock/i.test(row.availabilityStatus || 'In Stock');
+    docsToInsert.push({
+      name: row.name,
+      slug: baseSlug,
+      brand: row.brand,
+      category: resolvedCategory._id,
+      categoryName: resolvedCategory.name,
+      description: row.description,
+      currentPrice: row.currentPrice,
+      ...(row.originalPrice !== undefined ? { originalPrice: row.originalPrice } : {}),
+      currency: row.currency || 'INR',
+      lowestRecordedPrice: row.currentPrice,
+      highestRecordedPrice: Math.max(row.currentPrice, row.originalPrice ?? row.currentPrice),
+      availabilityStatus: row.availabilityStatus || 'In Stock',
+      images: row.images || [],
+      tags: row.tags || [],
+      specifications: row.specifications || {},
+      averageRating: 0,
+      reviewCount: 0,
+      dataSource,
+      sellers: [
+        {
+          sellerName: dataSource === 'sample' ? 'TrustCart Sample Catalog' : 'TrustCart Curated Catalog',
+          price: row.currentPrice,
+          shipping: row.currentPrice >= 499 ? 'Free standard shipping' : '₹49 shipping',
+          inStock,
+          sellerRating: 4.5,
+          dataSource: dataSource === 'sample' ? 'sample' : 'verified_partner',
+        },
+      ],
+      priceHistory: [
+        {
+          price: row.currentPrice,
+          date: new Date(),
+          seller: 'Initial Import',
+          dataSource: dataSource === 'sample' ? 'sample' : 'verified_partner',
+        },
+      ],
+      createdBy: req.user._id,
+    });
+  }
+
+  let insertedProducts = [];
+  if (docsToInsert.length > 0) {
+    insertedProducts = await Product.insertMany(docsToInsert, { ordered: true });
+  }
+
+  await logAuditEvent({
+    req,
+    actor: req.user,
+    action: 'PRODUCT_BULK_IMPORTED',
+    targetType: 'Product',
+    summary: `Bulk imported ${insertedProducts.length} product(s) (${skipped.length} duplicate(s) skipped, ${errors.length} error(s))`,
+    metadata: {
+      importedCount: insertedProducts.length,
+      skippedCount: skipped.length,
+      errorCount: errors.length,
+      dataSource,
+    },
+    severity: 'warning',
+  });
+
+  res.status(insertedProducts.length > 0 ? 201 : 200).json({
+    success: true,
+    data: {
+      importedCount: insertedProducts.length,
+      skippedCount: skipped.length,
+      errorCount: errors.length,
+      skipped: skipped.slice(0, 20),
+      errors: errors.slice(0, 20),
+      products: insertedProducts,
+    },
+  });
+});
+
+export const exportSuperAdminProducts = asyncHandler(async (req, res) => {
+  const { format, ...filterParams } = req.query;
+  const filter = buildSuperAdminProductFilter(filterParams);
+  const products = await Product.find(filter).sort({ createdAt: -1 }).limit(5000).lean();
+
+  await logAuditEvent({
+    req,
+    actor: req.user,
+    action: 'PRODUCT_CATALOG_EXPORTED',
+    targetType: 'Product',
+    summary: `Exported ${products.length} catalog product(s) as ${format.toUpperCase()}`,
+    metadata: { count: products.length, format, filters: filterParams },
+    severity: 'info',
+  });
+
+  if (format === 'json') {
+    const cleanJson = products.map((p) => ({
+      id: p._id.toString(),
+      name: p.name,
+      slug: p.slug,
+      brand: p.brand,
+      categoryName: p.categoryName,
+      currentPrice: p.currentPrice,
+      originalPrice: p.originalPrice ?? null,
+      currency: p.currency || 'INR',
+      availabilityStatus: p.availabilityStatus || 'In Stock',
+      averageRating: p.averageRating ?? 0,
+      reviewCount: p.reviewCount ?? 0,
+      dataSource: p.dataSource,
+      originalCurrency: p.originalCurrency || null,
+      originalCurrentPrice: p.originalCurrentPrice ?? null,
+      isActive: p.isActive,
+      createdAt: p.createdAt,
+    }));
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="trustcart-products.json"');
+    return res.status(200).send(JSON.stringify(cleanJson, null, 2));
+  }
+
+  const headers = [
+    'id',
+    'name',
+    'slug',
+    'brand',
+    'categoryName',
+    'currentPrice',
+    'currency',
+    'availabilityStatus',
+    'averageRating',
+    'reviewCount',
+    'dataSource',
+    'originalCurrency',
+    'originalCurrentPrice',
+    'isActive',
+    'createdAt',
+  ];
+  const lines = [headers.map(escapeCsvCell).join(',')];
+  for (const p of products) {
+    const cells = [
+      p._id.toString(),
+      p.name,
+      p.slug,
+      p.brand,
+      p.categoryName,
+      p.currentPrice,
+      p.currency || 'INR',
+      p.availabilityStatus || 'In Stock',
+      p.averageRating ?? 0,
+      p.reviewCount ?? 0,
+      p.dataSource || 'sample',
+      p.originalCurrency || '',
+      p.originalCurrentPrice ?? '',
+      Boolean(p.isActive),
+      p.createdAt ? new Date(p.createdAt).toISOString() : '',
+    ];
+    lines.push(cells.map(escapeCsvCell).join(','));
+  }
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="trustcart-products.csv"');
+  return res.status(200).send(lines.join('\r\n'));
 });

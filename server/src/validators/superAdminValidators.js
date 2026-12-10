@@ -105,3 +105,42 @@ export const auditLogQuerySchema = z.object({
   startDate: optionalDateString,
   endDate: optionalDateString,
 });
+
+export const listSuperAdminProductsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().trim().max(120).optional(),
+  category: z.string().trim().max(80).optional(),
+  availability: z.string().trim().max(60).optional(),
+  dataSource: z.enum(['sample', 'live', 'admin_curated']).optional(),
+  sort: z.enum(['newest', 'price_asc', 'price_desc', 'rating_desc', 'name_asc']).default('newest'),
+});
+
+export const exportSuperAdminProductsQuerySchema = z.object({
+  search: z.string().trim().max(120).optional(),
+  category: z.string().trim().max(80).optional(),
+  availability: z.string().trim().max(60).optional(),
+  dataSource: z.enum(['sample', 'live', 'admin_curated']).optional(),
+  format: z.enum(['csv', 'json']).default('csv'),
+});
+
+const importProductRowSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  brand: z.string().trim().min(1).max(80),
+  categoryId: objectIdSchema.optional(),
+  categorySlug: z.string().trim().max(80).optional(),
+  categoryName: z.string().trim().max(80).optional(),
+  description: z.string().trim().min(10).max(4000),
+  currentPrice: z.coerce.number().min(0),
+  originalPrice: z.coerce.number().min(0).optional(),
+  currency: z.enum(['INR', 'USD']).default('INR'),
+  availabilityStatus: z.string().trim().max(60).default('In Stock'),
+  images: z.array(z.string().trim().url()).max(8).optional(),
+  tags: z.array(z.string().trim().min(1).max(40)).max(15).optional(),
+  specifications: z.record(z.string(), z.string()).optional(),
+});
+
+export const importSuperAdminProductsSchema = z.object({
+  dataSource: z.enum(['admin_curated', 'sample']).default('admin_curated'),
+  items: z.array(importProductRowSchema).min(1).max(200),
+});

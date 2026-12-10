@@ -17,7 +17,8 @@ export const createProductSchema = z.object({
   description: z.string().trim().min(10).max(4000),
   currentPrice: z.coerce.number().min(0),
   originalPrice: z.coerce.number().min(0).optional(),
-  currency: z.string().trim().max(8).default('USD'),
+  currency: z.string().trim().max(8).default('INR'),
+  availabilityStatus: z.string().trim().max(60).optional(),
   images: z.array(z.string().trim().url()).max(8).optional(),
   specifications: z.record(z.string(), z.string()).optional(),
   tags: z.array(z.string().trim().min(1).max(40)).max(15).optional(),
@@ -36,6 +37,7 @@ export const productQuerySchema = z.object({
   minPrice: z.coerce.number().min(0).optional(),
   maxPrice: z.coerce.number().min(0).optional(),
   minRating: z.coerce.number().min(0).max(5).optional(),
+  availability: z.string().trim().max(60).optional(),
   dataSource: z.enum(['sample', 'live', 'admin_curated']).optional(),
   sort: z
     .enum(['newest', 'price_asc', 'price_desc', 'rating_desc', 'popular'])

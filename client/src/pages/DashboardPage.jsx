@@ -267,7 +267,7 @@ export default function DashboardPage() {
         <KpiCard
           label="Wishlist"
           value={stats.savedProductsCount}
-          subtext={`${formatPrice(stats.potentialSavings, 'USD')} est. savings across list`}
+          subtext={`${formatPrice(stats.potentialSavings, 'INR')} est. savings across list`}
           icon={Heart}
           tone="brand"
         />
@@ -620,7 +620,7 @@ export default function DashboardPage() {
                           <p className="truncate text-xs font-semibold text-ink">{chat.title}</p>
                           <p className="text-[11px] text-ink-secondary">
                             {chat.messageCount} messages
-                            {chat.budgetMax ? ` • Max $${chat.budgetMax}` : ''}
+                            {chat.budgetMax ? ` • Max ${formatPrice(chat.budgetMax, 'INR')}` : ''}
                           </p>
                         </div>
                         <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-muted" />

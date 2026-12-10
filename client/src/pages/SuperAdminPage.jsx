@@ -10,6 +10,7 @@ import SuperAdminLayout, {
 } from '../components/superAdmin/SuperAdminLayout';
 import OverviewSection from '../components/superAdmin/OverviewSection';
 import UsersSection from '../components/superAdmin/UsersSection';
+import CatalogSection from '../components/superAdmin/CatalogSection';
 import SubscriptionsSection from '../components/superAdmin/SubscriptionsSection';
 import AiMonitoringSection from '../components/superAdmin/AiMonitoringSection';
 import SecurityAuditSection from '../components/superAdmin/SecurityAuditSection';
@@ -76,6 +77,7 @@ export default function SuperAdminPage() {
           <OverviewSection onNavigateTab={handleSelectTab} onAuthError={handleAuthError} />
         )}
         {activeTab === 'users' && <UsersSection onAuthError={handleAuthError} />}
+        {activeTab === 'catalog' && <CatalogSection onAuthError={handleAuthError} />}
         {activeTab === 'subscriptions' && <SubscriptionsSection onAuthError={handleAuthError} />}
         {activeTab === 'ai-usage' && <AiMonitoringSection onAuthError={handleAuthError} />}
         {activeTab === 'audit' && <SecurityAuditSection onAuthError={handleAuthError} />}

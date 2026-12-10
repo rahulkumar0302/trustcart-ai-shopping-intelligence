@@ -41,9 +41,10 @@ export default function ProductsPage() {
     minPrice: '',
     maxPrice: '',
     minRating: '',
+    availability: '',
     sort: 'newest',
     page: 1,
-    limit: 8,
+    limit: 12,
   });
   const [searchInput, setSearchInput] = useState('');
 
@@ -103,9 +104,10 @@ export default function ProductsPage() {
       minPrice: '',
       maxPrice: '',
       minRating: '',
+      availability: '',
       sort: 'newest',
       page: 1,
-      limit: 8,
+      limit: 12,
     });
   };
 
@@ -140,6 +142,7 @@ export default function ProductsPage() {
       filters.minPrice ||
       filters.maxPrice ||
       filters.minRating ||
+      filters.availability ||
       filters.sort !== 'newest'
   );
 
@@ -211,7 +214,7 @@ export default function ProductsPage() {
                       type="text"
                       value={searchInput}
                       onChange={(e) => setSearchInput(e.target.value)}
-                      placeholder="Search headphones, laptops, OLED..."
+                      placeholder="Search mobiles, laptops, shoes, beauty, brands..."
                       className="w-full rounded-xl border border-line bg-canvas py-2 pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
                     />
                   </div>
@@ -279,7 +282,7 @@ export default function ProductsPage() {
 
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-secondary">
-                    Min Price
+                    Min Price (₹)
                   </label>
                   <input
                     type="number"
@@ -293,31 +296,31 @@ export default function ProductsPage() {
 
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-secondary">
-                    Max Price
+                    Max Price (₹)
                   </label>
                   <input
                     type="number"
                     min="0"
                     value={filters.maxPrice}
                     onChange={(e) => setFilters((f) => ({ ...f, maxPrice: e.target.value, page: 1 }))}
-                    placeholder="2000"
+                    placeholder="200000"
                     className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-secondary">
-                    Min Rating
+                    Availability
                   </label>
                   <select
-                    value={filters.minRating}
-                    onChange={(e) => setFilters((f) => ({ ...f, minRating: e.target.value, page: 1 }))}
+                    value={filters.availability}
+                    onChange={(e) => setFilters((f) => ({ ...f, availability: e.target.value, page: 1 }))}
                     className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink focus:border-brand focus:bg-surface focus:outline-none"
                   >
-                    <option value="">Any Rating</option>
-                    <option value="4.5">4.5+ Stars</option>
-                    <option value="4">4.0+ Stars</option>
-                    <option value="3">3.0+ Stars</option>
+                    <option value="">All Stock</option>
+                    <option value="In Stock">In Stock</option>
+                    <option value="Limited Stock">Limited Stock</option>
+                    <option value="Out of Stock">Out of Stock</option>
                   </select>
                 </div>
 
@@ -349,6 +352,37 @@ export default function ProductsPage() {
                   </div>
                 </div>
               </div>
+
+              {/* Category Quick Navigation */}
+              {facets.categories?.length > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto border-t border-line/70 pt-3 pb-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setFilters((f) => ({ ...f, category: '', page: 1 }))}
+                    className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                      !filters.category
+                        ? 'bg-brand text-white'
+                        : 'border border-line bg-canvas text-ink-secondary hover:border-brand-border hover:text-brand'
+                    }`}
+                  >
+                    All Categories
+                  </button>
+                  {facets.categories.map((c) => (
+                    <button
+                      key={c._id}
+                      type="button"
+                      onClick={() => setFilters((f) => ({ ...f, category: c._id, page: 1 }))}
+                      className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                        filters.category === c._id
+                          ? 'bg-brand text-white'
+                          : 'border border-line bg-canvas text-ink-secondary hover:border-brand-border hover:text-brand'
+                      }`}
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+                </div>
+              )}
             </CardBody>
           </Card>
 
@@ -412,12 +446,26 @@ export default function ProductsPage() {
 
               {pagination.totalPages > 1 && (
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-                  <p className="text-sm text-ink-secondary">
-                    Showing page <span className="font-semibold text-ink">{pagination.page}</span> of{' '}
-                    <span className="font-semibold text-ink">{pagination.totalPages}</span> (
-                    {pagination.total} products)
-                  </p>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p className="text-sm text-ink-secondary">
+                      Showing page <span className="font-semibold text-ink">{pagination.page}</span> of{' '}
+                      <span className="font-semibold text-ink">{pagination.totalPages}</span> (
+                      {pagination.total} products)
+                    </p>
+                    <select
+                      aria-label="Products per page"
+                      value={filters.limit}
+                      onChange={(e) =>
+                        setFilters((f) => ({ ...f, limit: Number(e.target.value), page: 1 }))
+                      }
+                      className="rounded-xl border border-line bg-canvas px-2.5 py-1 text-xs font-medium text-ink focus:border-brand focus:outline-none"
+                    >
+                      <option value={12}>12 / page</option>
+                      <option value={24}>24 / page</option>
+                      <option value={48}>48 / page</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Button
                       type="button"
                       variant="secondary"
@@ -427,6 +475,36 @@ export default function ProductsPage() {
                     >
                       Previous
                     </Button>
+                    {Array.from(
+                      new Set(
+                        [
+                          1,
+                          pagination.page - 1,
+                          pagination.page,
+                          pagination.page + 1,
+                          pagination.totalPages,
+                        ].filter((p) => p >= 1 && p <= pagination.totalPages)
+                      )
+                    )
+                      .sort((a, b) => a - b)
+                      .map((pNum, idx, arr) => (
+                        <span key={pNum} className="inline-flex items-center gap-1.5">
+                          {idx > 0 && pNum - arr[idx - 1] > 1 && (
+                            <span className="px-1 text-xs text-ink-muted">...</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setFilters((f) => ({ ...f, page: pNum }))}
+                            className={`min-w-[32px] rounded-xl px-2.5 py-1.5 text-xs font-semibold transition ${
+                              pNum === pagination.page
+                                ? 'bg-brand text-white'
+                                : 'border border-line bg-surface text-ink-secondary hover:border-brand-border hover:text-brand'
+                            }`}
+                          >
+                            {pNum}
+                          </button>
+                        </span>
+                      ))}
                     <Button
                       type="button"
                       variant="secondary"

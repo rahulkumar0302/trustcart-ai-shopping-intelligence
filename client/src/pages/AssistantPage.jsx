@@ -5,8 +5,8 @@ import {
   ArrowRight,
   Bot,
   Clock,
-  DollarSign,
   History,
+  IndianRupee,
   MessageSquarePlus,
   Send,
   ShoppingBag,
@@ -26,17 +26,17 @@ import { Button } from '../components/ui/Button';
 import { formatPrice } from '../utils/formatPrice';
 
 const SAMPLE_PROMPTS = [
-  'Best noise-canceling headphones under $350 for long flights',
-  'Recommend a lightweight laptop under $1,000 for students and coding',
-  'Compare fitness smartwatches with long battery life',
-  'Top value monitor under $400 for productivity and design',
+  'Best noise-canceling headphones under ₹30,000 for long flights',
+  'Recommend a lightweight laptop under ₹75,000 for students and coding',
+  'Compare 5G mobiles under ₹30,000 with AMOLED display',
+  'Top running shoes and sports gear under ₹5,000',
 ];
 
 const BUDGET_PRESETS = [
-  { label: 'Under $150', value: '150' },
-  { label: 'Under $350', value: '350' },
-  { label: 'Under $1,000', value: '1000' },
-  { label: 'Under $1,500', value: '1500' },
+  { label: 'Under ₹5,000', value: '5000' },
+  { label: 'Under ₹15,000', value: '15000' },
+  { label: 'Under ₹50,000', value: '50000' },
+  { label: 'Under ₹1,00,000', value: '100000' },
 ];
 
 export default function AssistantPage() {
@@ -165,7 +165,10 @@ export default function AssistantPage() {
     setBudgetMax(presetValue);
     if (!activeSession && presetValue) {
       const catText = preferredCategory ? ` in ${preferredCategory}` : '';
-      handleSend(null, `Recommend the best TrustCart products${catText} under $${presetValue}`);
+      handleSend(
+        null,
+        `Recommend the best TrustCart products${catText} under ${formatPrice(Number(presetValue), 'INR')}`
+      );
     }
   };
 
@@ -210,7 +213,7 @@ export default function AssistantPage() {
                   <span>{s.messageCount || 0} msgs</span>
                   {s.budgetMax && (
                     <span className="rounded bg-surface px-1.5 py-0.5 font-medium text-ink-secondary ring-1 ring-line">
-                      ≤ {formatPrice(s.budgetMax, 'USD')}
+                      ≤ {formatPrice(s.budgetMax, 'INR')}
                     </span>
                   )}
                 </div>
@@ -341,15 +344,15 @@ export default function AssistantPage() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative">
-                    <DollarSign className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-ink-muted" />
+                    <IndianRupee className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-ink-muted" />
                     <input
                       type="number"
                       min="0"
                       aria-label="Maximum budget"
                       value={budgetMax}
                       onChange={(e) => setBudgetMax(e.target.value)}
-                      placeholder="Max budget ($)"
-                      className="w-36 rounded-xl border border-line bg-canvas py-1.5 pl-7 pr-2.5 text-xs text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
+                      placeholder="Max budget (₹)"
+                      className="w-40 rounded-xl border border-line bg-canvas py-1.5 pl-7 pr-2.5 text-xs text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none"
                     />
                   </div>
 
@@ -484,7 +487,7 @@ export default function AssistantPage() {
                           {m.recommendedProducts.map((rp) => {
                             const full = catalogById.get(String(rp.productId));
                             const imgUrl = full?.images?.[0] || rp.image;
-                            const currency = full?.currency || rp.currency || 'USD';
+                            const currency = full?.currency || rp.currency || 'INR';
                             const originalPrice = full?.originalPrice;
 
                             return (
@@ -555,7 +558,7 @@ export default function AssistantPage() {
                         <div className="mt-2.5 flex max-w-3xl flex-wrap gap-2">
                           {m.alternatives.map((alt) => {
                             const fullAlt = catalogById.get(String(alt.productId));
-                            const altCurrency = fullAlt?.currency || alt.currency || 'USD';
+                            const altCurrency = fullAlt?.currency || alt.currency || 'INR';
                             return (
                               <Link
                                 key={alt.productId}

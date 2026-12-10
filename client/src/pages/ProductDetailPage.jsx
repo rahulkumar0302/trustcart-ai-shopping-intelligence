@@ -260,7 +260,17 @@ export default function ProductDetailPage() {
                 </Badge>
               )}
               {product.availabilityStatus && (
-                <Badge variant="success">{product.availabilityStatus}</Badge>
+                <Badge
+                  variant={
+                    /out of stock/i.test(product.availabilityStatus)
+                      ? 'danger'
+                      : /limited/i.test(product.availabilityStatus)
+                      ? 'warning'
+                      : 'success'
+                  }
+                >
+                  {product.availabilityStatus}
+                </Badge>
               )}
             </div>
 
@@ -269,11 +279,17 @@ export default function ProductDetailPage() {
             </h1>
 
             <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-              <span className="inline-flex items-center gap-1 rounded-lg bg-warning-soft px-2.5 py-1 font-bold text-amber-800">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                {product.averageRating?.toFixed(1) || '0.0'}
-              </span>
-              <span className="text-ink-secondary">{product.reviewCount} reviews</span>
+              {(product.reviewCount || 0) > 0 ? (
+                <>
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-warning-soft px-2.5 py-1 font-bold text-amber-800">
+                    <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                    {product.averageRating?.toFixed(1) || '0.0'}
+                  </span>
+                  <span className="text-ink-secondary">{product.reviewCount} reviews</span>
+                </>
+              ) : (
+                <Badge variant="neutral">No reviews yet</Badge>
+              )}
               {priceIntel?.pricePosition && (
                 <Badge variant="success">{priceIntel.pricePosition}</Badge>
               )}
@@ -297,6 +313,13 @@ export default function ProductDetailPage() {
                 </span>
               )}
             </div>
+            {product.originalCurrency && product.originalCurrentPrice !== undefined && (
+              <p className="mt-1 text-xs text-ink-muted">
+                Converted from {formatPrice(product.originalCurrentPrice, product.originalCurrency)}{' '}
+                ({product.originalCurrency}) at 1 {product.originalCurrency} ={' '}
+                {formatPrice(product.exchangeRateUsed || 84.5, 'INR')}
+              </p>
+            )}
             {product.lastLiveSyncAt && (
               <p className="mt-1 text-xs text-ink-muted">
                 Last synced: {new Date(product.lastLiveSyncAt).toLocaleString()}

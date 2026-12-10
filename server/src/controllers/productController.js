@@ -39,8 +39,19 @@ export async function recomputeProductRating(productId) {
 }
 
 export const listProducts = asyncHandler(async (req, res) => {
-  const { search, category, brand, minPrice, maxPrice, minRating, dataSource, sort, page, limit } =
-    req.query;
+  const {
+    search,
+    category,
+    brand,
+    minPrice,
+    maxPrice,
+    minRating,
+    availability,
+    dataSource,
+    sort,
+    page,
+    limit,
+  } = req.query;
 
   const filter = { isActive: true };
 
@@ -79,6 +90,10 @@ export const listProducts = asyncHandler(async (req, res) => {
 
   if (minRating !== undefined) {
     filter.averageRating = { $gte: minRating };
+  }
+
+  if (availability) {
+    filter.availabilityStatus = { $regex: `^${escapeRegex(availability)}$`, $options: 'i' };
   }
 
   if (dataSource) {
@@ -203,6 +218,10 @@ export const getProductPriceIntelligence = asyncHandler(async (req, res) => {
       highestRecordedPrice: highestPrice,
       averagePrice: avgPrice,
       pricePosition,
+      originalCurrency: product.originalCurrency || '',
+      originalCurrentPrice: product.originalCurrentPrice ?? null,
+      exchangeRateUsed: product.exchangeRateUsed ?? null,
+      currencyConvertedAt: product.currencyConvertedAt || null,
       dataSource: product.dataSource,
       dataDisclaimer:
         product.dataSource === 'sample'

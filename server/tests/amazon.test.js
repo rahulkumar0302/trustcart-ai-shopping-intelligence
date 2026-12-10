@@ -231,9 +231,9 @@ describe('Amazon India Creators API Backend Integration (Mocked)', () => {
     assert.equal(imported.data.data.product.externalProvider, 'amazon_in');
     assert.equal(imported.data.data.product.currency, 'INR');
 
-    // Existing sample products remain intact
+    // Existing sample catalog (500 INR items) remains intact
     const sampleCount = await Product.countDocuments({ dataSource: 'sample' });
-    assert.equal(sampleCount, 12);
+    assert.equal(sampleCount, 500);
   });
 
   it('Handles OAuth/authentication errors without exposing secrets', async () => {

@@ -64,7 +64,7 @@ const userSchema = new mongoose.Schema(
       },
       defaultCurrency: {
         type: String,
-        default: 'USD',
+        default: 'INR',
       },
       emailNotifications: {
         type: Boolean,

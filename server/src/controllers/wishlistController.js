@@ -42,12 +42,14 @@ export const addToWishlist = asyncHandler(async (req, res) => {
   }
 
   const defaultTarget = targetPrice !== undefined ? targetPrice : Math.round(product.currentPrice * 0.9);
+  const currency = (product.currency || 'INR').toUpperCase();
 
   const item = await WishlistItem.findOneAndUpdate(
     { user: req.user._id, product: product._id },
     {
       $set: {
         targetPrice: defaultTarget,
+        targetCurrency: currency,
         notifyOnDrop: notifyOnDrop !== undefined ? notifyOnDrop : true,
         ...(notes !== undefined ? { notes } : {}),
       },
@@ -77,6 +79,7 @@ export const updateWishlistItem = asyncHandler(async (req, res) => {
 
   if (req.body.targetPrice !== undefined) {
     item.targetPrice = req.body.targetPrice === null ? undefined : req.body.targetPrice;
+    item.targetCurrency = (item.product?.currency || 'INR').toUpperCase();
     item.lastNotifiedPrice = undefined;
   }
   if (req.body.notifyOnDrop !== undefined) item.notifyOnDrop = req.body.notifyOnDrop;

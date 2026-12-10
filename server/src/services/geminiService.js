@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { AIUsageLog } from '../models/AIUsageLog.js';
+import { formatCurrency } from '../utils/currency.js';
 
 const reviewAnalysisOutputSchema = z.object({
   summary: z.string().min(10),
@@ -289,7 +290,7 @@ function heuristicReviewAnalysis(product, reviews) {
       summary:
         riskLevel === 'elevated'
           ? 'Elevated review pattern anomalies detected; prioritize verified-purchase feedback before buying.'
-          : `Overall ${label} consensus based on ${total} reviews at $${product.currentPrice}.`,
+          : `Overall ${label} consensus based on ${total} reviews at ${formatCurrency(product.currentPrice, product.currency || 'INR')}.`,
       idealFor: [`Shoppers looking for ${product.brand} ${product.categoryName.toLowerCase()}`],
       avoidIf:
         negativeReviews.length > 0
@@ -325,7 +326,7 @@ RULES:
   "buyingVerdict": { "verdict": "Strong Buy|Recommended|Consider Alternatives|Caution Advised", "confidence": 0-100, "summary": "string", "idealFor": ["string"], "avoidIf": ["string"] }
 }
 
-PRODUCT: ${product.name} by ${product.brand} ($${product.currentPrice})
+PRODUCT: ${product.name} by ${product.brand} (${formatCurrency(product.currentPrice, product.currency || 'INR')})
 REVIEWS: ${JSON.stringify(reviewDigest)}`;
 
   const aiRes = await callGeminiStructured({
@@ -390,20 +391,21 @@ function heuristicCompareProducts(products, priorities) {
   const cheapest = [...products].sort((a, b) => a.currentPrice - b.currentPrice)[0];
   const highestRated = [...products].sort((a, b) => b.averageRating - a.averageRating)[0];
 
+  const displayCurrency = products[0]?.currency || 'INR';
   return {
-    executiveSummary: `Comparing ${products.map((p) => p.name).join(' vs ')} across pricing ($${cheapest.currentPrice}–$${Math.max(
+    executiveSummary: `Comparing ${products.map((p) => p.name).join(' vs ')} across pricing (${formatCurrency(cheapest.currentPrice, cheapest.currency || displayCurrency)}–${formatCurrency(Math.max(
       ...products.map((p) => p.currentPrice)
-    )}), specifications, and ratings. Based on your priorities (${priorities.join(
+    ), displayCurrency)}), specifications, and ratings. Based on your priorities (${priorities.join(
       ', '
     )}), ${winner.name} ranks #1 overall.`,
     winnerProductId: winner._id.toString(),
     winnerName: winner.name,
-    personalizedReasoning: `${winner.name} ($${winner.currentPrice}, ${winner.averageRating}/5 rating) offers the strongest alignment with your selected priorities: ${priorities.join(', ')}.`,
+    personalizedReasoning: `${winner.name} (${formatCurrency(winner.currentPrice, winner.currency || displayCurrency)}, ${winner.averageRating}/5 rating) offers the strongest alignment with your selected priorities: ${priorities.join(', ')}.`,
     categoryWinners: [
       {
         category: 'Best Price',
         productName: cheapest.name,
-        reason: `Lowest current price at $${cheapest.currentPrice}.`,
+        reason: `Lowest current price at ${formatCurrency(cheapest.currentPrice, cheapest.currency || displayCurrency)}.`,
       },
       {
         category: 'Highest Rated',
@@ -429,7 +431,7 @@ function heuristicCompareProducts(products, priorities) {
       };
     }),
     tradeoffs: [
-      `${cheapest.name} saves $${Math.max(...products.map((p) => p.currentPrice)) - cheapest.currentPrice} compared to the priciest option.`,
+      `${cheapest.name} saves ${formatCurrency(Math.max(...products.map((p) => p.currentPrice)) - cheapest.currentPrice, displayCurrency)} compared to the priciest option.`,
       `${highestRated.name} holds the highest peer rating (${highestRated.averageRating}/5).`,
     ],
   };
@@ -441,16 +443,19 @@ export async function generateComparisonReport({ products, priorities, userId })
     name: p.name,
     brand: p.brand,
     category: p.categoryName,
+    currency: p.currency || 'INR',
     currentPrice: p.currentPrice,
     originalPrice: p.originalPrice,
     lowestRecordedPrice: p.lowestRecordedPrice,
     averageRating: p.averageRating,
     reviewCount: p.reviewCount,
+    availabilityStatus: p.availabilityStatus || 'In Stock',
     specifications: toPlainSpecs(p.specifications),
   }));
 
   const prompt = `You are a TrustCart product comparison specialist.
 Compare ONLY the products provided below without inventing specs or prices.
+Use each product's listed currency (${products[0]?.currency || 'INR'}) when referencing prices.
 USER PRIORITIES: ${priorities.join(', ')}
 Return strict JSON matching:
 {
@@ -500,7 +505,9 @@ function heuristicAssistantReply({ message, budgetMax, catalog }) {
 
   let effectiveBudget = budgetMax;
   if (!effectiveBudget) {
-    const budgetMatch = message.match(/(?:under|below|less\s+than|max|budget(?:\s+of)?)\s*\$?\s*(\d[\d,]*)/i);
+    const budgetMatch = message.match(
+      /(?:under|below|less\s+than|max|budget(?:\s+of)?|within)\s*(?:₹|INR|Rs\.?|USD|\$)?\s*([\d,]+)/i
+    );
     if (budgetMatch) {
       effectiveBudget = Number(budgetMatch[1].replace(/,/g, ''));
     }
@@ -540,11 +547,12 @@ function heuristicAssistantReply({ message, budgetMax, catalog }) {
     .filter((p) => !top.some((t) => t._id.toString() === p._id.toString()))
     .slice(0, 2);
 
-  const budgetNote = effectiveBudget ? ` within your $${effectiveBudget} budget` : '';
+  const defaultCurrency = catalog[0]?.currency || 'INR';
+  const budgetNote = effectiveBudget ? ` within your ${formatCurrency(effectiveBudget, defaultCurrency)} budget` : '';
   const reply =
     top.length > 0
       ? `Based on our verified TrustCart catalog${budgetNote}, here are the strongest matches for "${message}": ${top
-          .map((p) => `${p.name} ($${p.currentPrice}, ${p.averageRating}/5)`)
+          .map((p) => `${p.name} (${formatCurrency(p.currentPrice, p.currency || defaultCurrency)}, ${p.averageRating}/5)`)
           .join('; ')}. I recommend checking each product's Price Intelligence chart and AI Review Analyzer before purchasing.`
       : `I could not find an exact catalog match${budgetNote}. Try broadening your budget or browsing our categories.`;
 
@@ -554,12 +562,15 @@ function heuristicAssistantReply({ message, budgetMax, catalog }) {
     recommendationReasons: Object.fromEntries(
       top.map((p) => [
         p._id.toString(),
-        `${p.brand} • $${p.currentPrice} • Rated ${p.averageRating}/5 (${p.reviewCount} reviews)`,
+        `${p.brand} • ${formatCurrency(p.currentPrice, p.currency || defaultCurrency)} • Rated ${p.averageRating}/5 (${p.reviewCount} reviews)`,
       ])
     ),
     alternativeIds: alts.map((p) => p._id.toString()),
     alternativeTradeoffs: Object.fromEntries(
-      alts.map((p) => [p._id.toString(), `Alternative at $${p.currentPrice} in ${p.categoryName}`])
+      alts.map((p) => [
+        p._id.toString(),
+        `Alternative at ${formatCurrency(p.currentPrice, p.currency || defaultCurrency)} in ${p.categoryName}`,
+      ])
     ),
   };
 }
@@ -570,17 +581,21 @@ export async function runShoppingAssistant({ message, budgetMax, history, catalo
     name: p.name,
     brand: p.brand,
     category: p.categoryName,
+    currency: p.currency || 'INR',
     price: p.currentPrice,
     rating: p.averageRating,
+    availability: p.availabilityStatus || 'In Stock',
     tags: p.tags,
     highlights: p.description.slice(0, 140),
   }));
 
   const recentTurns = (history || []).slice(-6).map((m) => `${m.role}: ${m.content}`).join('\n');
+  const displayCurrency = catalog[0]?.currency || 'INR';
 
   const prompt = `You are TrustCart AI Shopping Assistant.
 Recommend ONLY products from the provided CATALOG JSON. NEVER invent products, prices, or links.
-User budget max: ${budgetMax ? `$${budgetMax}` : 'Not specified'}
+Use each product's currency (${displayCurrency}) when stating prices.
+User budget max: ${budgetMax ? formatCurrency(budgetMax, displayCurrency) : 'Not specified'}
 Recent conversation:
 ${recentTurns}
 

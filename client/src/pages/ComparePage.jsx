@@ -36,6 +36,7 @@ export default function ComparePage() {
   const user = useSelector((state) => state.auth.user);
 
   const [catalog, setCatalog] = useState([]);
+  const [catalogSearch, setCatalogSearch] = useState('');
   const [selectedToAdd, setSelectedToAdd] = useState('');
   const [priorities, setPriorities] = useState(
     user?.preferences?.priorities || ['value', 'rating', 'price']
@@ -45,13 +46,22 @@ export default function ComparePage() {
   const [onlyDifferences, setOnlyDifferences] = useState(false);
 
   useEffect(() => {
-    api
-      .get('/products', { params: { limit: 30 } })
-      .then((res) => setCatalog(res.data.data.products || []))
-      .catch((err) =>
-        dispatch(addToast({ type: 'error', title: 'Catalog load failed', message: err.message }))
-      );
-  }, [dispatch]);
+    const timer = setTimeout(() => {
+      api
+        .get('/products', {
+          params: {
+            ...(catalogSearch.trim() ? { search: catalogSearch.trim() } : {}),
+            limit: 40,
+            sort: 'popular',
+          },
+        })
+        .then((res) => setCatalog(res.data.data.products || []))
+        .catch((err) =>
+          dispatch(addToast({ type: 'error', title: 'Catalog load failed', message: err.message }))
+        );
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [dispatch, catalogSearch]);
 
   const togglePriority = (p) => {
     if (priorities.includes(p)) {
@@ -108,7 +118,7 @@ export default function ComparePage() {
         ...item,
         specifications: full.specifications || item.specifications,
         originalPrice: full.originalPrice ?? item.originalPrice,
-        currency: full.currency || item.currency || 'USD',
+        currency: full.currency || item.currency || 'INR',
         reviewCount: full.reviewCount ?? item.reviewCount,
         description: full.description || item.description,
         dataSource: full.dataSource || item.dataSource,
@@ -134,7 +144,7 @@ export default function ComparePage() {
     if (comparedProducts.length === 0) {
       return {
         sameCurrency: false,
-        currency: 'USD',
+        currency: 'INR',
         minPrice: null,
         maxPrice: null,
         priceSpread: 0,
@@ -147,9 +157,9 @@ export default function ComparePage() {
       };
     }
 
-    const currencies = new Set(comparedProducts.map((p) => p.currency || 'USD'));
+    const currencies = new Set(comparedProducts.map((p) => p.currency || 'INR'));
     const sameCurrency = currencies.size === 1;
-    const currency = sameCurrency ? comparedProducts[0]?.currency || 'USD' : 'USD';
+    const currency = sameCurrency ? comparedProducts[0]?.currency || 'INR' : 'INR';
 
     const priced = comparedProducts.filter((p) => typeof p.currentPrice === 'number');
     const minPrice = priced.length ? Math.min(...priced.map((p) => p.currentPrice)) : null;
@@ -263,11 +273,19 @@ export default function ComparePage() {
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <input
+            type="text"
+            value={catalogSearch}
+            onChange={(e) => setCatalogSearch(e.target.value)}
+            placeholder="Filter catalog..."
+            aria-label="Filter products to compare"
+            className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none sm:w-44"
+          />
           <select
             aria-label="Select product to add to comparison"
             value={selectedToAdd}
             onChange={(e) => setSelectedToAdd(e.target.value)}
-            className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none sm:w-72"
+            className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none sm:w-64"
           >
             <option value="">+ Add product to compare...</option>
             {catalog

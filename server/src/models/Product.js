@@ -82,7 +82,31 @@ const productSchema = new mongoose.Schema(
     },
     currency: {
       type: String,
-      default: 'USD',
+      default: 'INR',
+      trim: true,
+      uppercase: true,
+      index: true,
+    },
+    originalCurrency: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: '',
+    },
+    originalCurrentPrice: {
+      type: Number,
+      min: 0,
+    },
+    originalCompareAtPrice: {
+      type: Number,
+      min: 0,
+    },
+    exchangeRateUsed: {
+      type: Number,
+      min: 0,
+    },
+    currencyConvertedAt: {
+      type: Date,
     },
     lowestRecordedPrice: {
       type: Number,
@@ -146,7 +170,8 @@ const productSchema = new mongoose.Schema(
     availabilityStatus: {
       type: String,
       trim: true,
-      default: '',
+      default: 'In Stock',
+      index: true,
     },
     lastLiveSyncAt: {
       type: Date,

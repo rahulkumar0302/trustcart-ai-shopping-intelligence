@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import {
   exportSuperAdminAuditLogs,
+  exportSuperAdminProducts,
   getSuperAdminAiUsage,
   getSuperAdminOverview,
   getSuperAdminSecuritySummary,
+  importSuperAdminProducts,
   listSuperAdminAuditLogs,
+  listSuperAdminProducts,
   listSuperAdminSubscriptions,
   listSuperAdminUsers,
   revokeSuperAdminUserSessions,
@@ -16,7 +19,10 @@ import { validate } from '../middleware/validate.js';
 import {
   aiUsageQuerySchema,
   auditLogQuerySchema,
+  exportSuperAdminProductsQuerySchema,
+  importSuperAdminProductsSchema,
   listSubscriptionsQuerySchema,
+  listSuperAdminProductsQuerySchema,
   listSuperAdminUsersQuerySchema,
   revokeSessionsBodySchema,
   subscriptionUserParamSchema,
@@ -64,5 +70,21 @@ router.get(
 );
 
 router.get('/security-summary', getSuperAdminSecuritySummary);
+
+router.get(
+  '/products',
+  validate({ query: listSuperAdminProductsQuerySchema }),
+  listSuperAdminProducts
+);
+router.post(
+  '/products/import',
+  validate({ body: importSuperAdminProductsSchema }),
+  importSuperAdminProducts
+);
+router.get(
+  '/products/export',
+  validate({ query: exportSuperAdminProductsQuerySchema }),
+  exportSuperAdminProducts
+);
 
 export default router;

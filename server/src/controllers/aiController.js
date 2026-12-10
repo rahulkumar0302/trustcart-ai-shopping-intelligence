@@ -147,7 +147,7 @@ export const getProductAnalysisHistory = asyncHandler(async (req, res) => {
 
 export const getUserAnalyses = asyncHandler(async (req, res) => {
   const analyses = await ReviewAnalysis.find({ user: req.user._id })
-    .populate('product', 'name brand currentPrice images averageRating')
+    .populate('product', 'name brand currentPrice currency images averageRating')
     .sort({ createdAt: -1 })
     .limit(25)
     .lean();
@@ -230,7 +230,7 @@ export const compareProductsController = asyncHandler(async (req, res) => {
 
 export const getComparisonHistory = asyncHandler(async (req, res) => {
   const comparisons = await Comparison.find({ user: req.user._id })
-    .populate('products', 'name brand currentPrice images averageRating')
+    .populate('products', 'name brand currentPrice currency images averageRating')
     .sort({ createdAt: -1 })
     .limit(15)
     .lean();
@@ -322,15 +322,60 @@ export const chatWithAssistant = asyncHandler(async (req, res) => {
     feature: 'assistant',
   });
 
-  const catalogFilter = { isActive: true };
-  if (session.preferredCategory) {
-    catalogFilter.categoryName = { $regex: escapeRegex(session.preferredCategory), $options: 'i' };
-  }
-
   let aiResult;
   let catalogById;
   try {
-    const catalog = await Product.find(catalogFilter).sort({ averageRating: -1 }).limit(30).lean();
+    const catalogFilter = { isActive: true };
+    if (session.preferredCategory) {
+      catalogFilter.categoryName = { $regex: escapeRegex(session.preferredCategory), $options: 'i' };
+    }
+
+    // Extract meaningful search terms so assistant searches across all 500+ products
+    const assistantTokens = message
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length >= 3 && !/^(the|for|and|with|under|below|less|than|max|budget|best|good|great|need|want|find|compare|inr|usd)$/.test(t))
+      .slice(0, 5);
+
+    const scopedFilter = { ...catalogFilter };
+    if (session.budgetMax && session.budgetMax > 0) {
+      scopedFilter.currentPrice = { $lte: session.budgetMax };
+    }
+    if (assistantTokens.length > 0) {
+      const tokenRegex = assistantTokens.map((t) => new RegExp(escapeRegex(t), 'i'));
+      scopedFilter.$or = [
+        { name: { $in: tokenRegex } },
+        { brand: { $in: tokenRegex } },
+        { categoryName: { $in: tokenRegex } },
+        { tags: { $in: tokenRegex } },
+      ];
+    }
+
+    let catalog = await Product.find(scopedFilter)
+      .sort({ averageRating: -1, reviewCount: -1, currentPrice: 1 })
+      .limit(35)
+      .lean();
+
+    // Fallback to broader budget/category pool if keyword intersection was narrow
+    if (catalog.length < 10) {
+      const broadFilter = {
+        ...catalogFilter,
+        ...(session.budgetMax && session.budgetMax > 0 ? { currentPrice: { $lte: session.budgetMax } } : {}),
+        ...(catalog.length > 0 ? { _id: { $nin: catalog.map((p) => p._id) } } : {}),
+      };
+      let extra = await Product.find(broadFilter)
+        .sort({ averageRating: -1, reviewCount: -1, createdAt: -1 })
+        .limit(35 - catalog.length)
+        .lean();
+      if (catalog.length === 0 && extra.length === 0 && session.budgetMax) {
+        extra = await Product.find(catalogFilter)
+          .sort({ currentPrice: 1, averageRating: -1 })
+          .limit(35)
+          .lean();
+      }
+      catalog = [...catalog, ...extra];
+    }
+
     catalogById = new Map(catalog.map((p) => [p._id.toString(), p]));
 
     const rawAiResult = await runShoppingAssistant({
@@ -358,6 +403,7 @@ export const chatWithAssistant = asyncHandler(async (req, res) => {
       name: p.name,
       brand: p.brand,
       price: p.currentPrice,
+      currency: p.currency || 'INR',
       rating: p.averageRating,
       reason: aiResult.recommendationReasons?.[p._id.toString()] || 'Strong catalog match',
     }));
@@ -369,6 +415,7 @@ export const chatWithAssistant = asyncHandler(async (req, res) => {
       productId: p._id,
       name: p.name,
       price: p.currentPrice,
+      currency: p.currency || 'INR',
       tradeoff: aiResult.alternativeTradeoffs?.[p._id.toString()] || 'Alternative option to consider',
     }));
 

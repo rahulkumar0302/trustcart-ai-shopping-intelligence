@@ -43,11 +43,17 @@ export default function ReviewAnalyzerPage() {
   const [detailsError, setDetailsError] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
 
-  const loadCatalog = useCallback(async () => {
+  const loadCatalog = useCallback(async (searchQuery = '') => {
     setLoadingCatalog(true);
     setCatalogError('');
     try {
-      const res = await api.get('/products', { params: { limit: 40, sort: 'popular' } });
+      const res = await api.get('/products', {
+        params: {
+          ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
+          limit: 40,
+          sort: 'popular',
+        },
+      });
       const prods = res.data.data.products || [];
       setCatalog(prods);
       setSelectedProductId((prev) => prev || initialProductId || prods[0]?._id || '');
@@ -59,8 +65,11 @@ export default function ReviewAnalyzerPage() {
   }, [initialProductId]);
 
   useEffect(() => {
-    loadCatalog();
-  }, [loadCatalog]);
+    const timer = setTimeout(() => {
+      loadCatalog(productSearch);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [loadCatalog, productSearch]);
 
   const loadProductAnalysis = useCallback(async (productId) => {
     if (!productId) {
@@ -207,7 +216,7 @@ export default function ReviewAnalyzerPage() {
           subtitle="Search the catalog or pick a product to inspect customer review intelligence"
         />
         <CardBody className="space-y-4">
-          {loadingCatalog ? (
+          {loadingCatalog && catalog.length === 0 ? (
             <PanelSkeleton rows={2} />
           ) : catalogError ? (
             <ErrorState message={catalogError} onRetry={loadCatalog} />
@@ -235,8 +244,8 @@ export default function ReviewAnalyzerPage() {
                     <option value="">Select a product...</option>
                     {filteredCatalog.map((p) => (
                       <option key={p._id} value={p._id}>
-                        {p.name} — {formatPrice(p.currentPrice, p.currency)} ({p.reviewCount || 0}{' '}
-                        reviews)
+                        {p.name} — {formatPrice(p.currentPrice, p.currency)} (
+                        {(p.reviewCount || 0) > 0 ? `${p.reviewCount} reviews` : 'No reviews yet'})
                       </option>
                     ))}
                   </select>

@@ -1,6 +1,7 @@
 import { WishlistItem } from '../models/WishlistItem.js';
 import { Notification } from '../models/Notification.js';
 import { sendEmail } from './emailService.js';
+import { formatCurrency } from '../utils/currency.js';
 
 /**
  * Evaluates wishlist items watching a product and emits in-app (and optional email) alerts
@@ -27,7 +28,10 @@ export async function evaluatePriceAlertsForProduct(product) {
     if (!user || !user.isActive) continue;
 
     const title = `Price Drop Alert: ${product.name}`;
-    const message = `${product.name} is now $${product.currentPrice} (at or below your target price of $${item.targetPrice}).`;
+    const currencyCode = product.currency || 'INR';
+    const currentFormatted = formatCurrency(product.currentPrice, currencyCode);
+    const targetFormatted = formatCurrency(item.targetPrice, currencyCode);
+    const message = `${product.name} is now ${currentFormatted} (at or below your target price of ${targetFormatted}).`;
 
     let emailResult = { sent: false, status: 'user_disabled' };
     if (user.preferences?.emailNotifications !== false) {
