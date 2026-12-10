@@ -29,7 +29,10 @@ api.interceptors.response.use(
         localStorage.removeItem('trustcart_token');
       }
     }
-    return Promise.reject(new Error(message));
+    const wrapped = new Error(message);
+    wrapped.status = error?.response?.status;
+    wrapped.code = error?.response?.data?.error?.code;
+    return Promise.reject(wrapped);
   }
 );
 

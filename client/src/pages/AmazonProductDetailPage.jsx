@@ -212,7 +212,7 @@ export default function AmazonProductDetailPage() {
                 </a>
               )}
 
-              {user?.role === 'admin' && typeof item.currentPrice === 'number' && (
+              {['admin', 'super_admin'].includes(user?.role) && typeof item.currentPrice === 'number' && (
                 <Button
                   type="button"
                   variant="primary"

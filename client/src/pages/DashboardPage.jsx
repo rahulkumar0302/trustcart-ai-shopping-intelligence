@@ -233,10 +233,15 @@ export default function DashboardPage() {
               <Sparkles className="h-4 w-4" />
               Ask AI Assistant
             </Button>
-            {user?.role === 'admin' && (
+            {['admin', 'super_admin'].includes(user?.role) && (
               <Button to="/admin" variant="soft">
                 <ShieldCheck className="h-4 w-4" />
                 Admin Console
+              </Button>
+            )}
+            {user?.role === 'super_admin' && (
+              <Button to="/super-admin" variant="secondary">
+                Super Admin
               </Button>
             )}
           </div>

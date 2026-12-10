@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import {
   Activity,
   BarChart3,
@@ -46,6 +46,7 @@ function formatUptime(seconds) {
 
 export default function AdminDashboardPage() {
   const dispatch = useDispatch();
+  const currentUser = useSelector((state) => state.auth.user);
   const [tab, setTab] = useState('analytics');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -743,7 +744,12 @@ export default function AdminDashboardPage() {
                       <td className="px-4 py-3 font-semibold text-ink">{u.name}</td>
                       <td className="px-4 py-3 text-ink-secondary">{u.email}</td>
                       <td className="px-4 py-3">
-                        <Badge variant={u.role === 'admin' ? 'brand' : 'neutral'} className="uppercase">
+                        <Badge
+                          variant={
+                            u.role === 'super_admin' || u.role === 'admin' ? 'brand' : 'neutral'
+                          }
+                          className="uppercase"
+                        >
                           {u.role}
                         </Badge>
                       </td>
@@ -754,22 +760,32 @@ export default function AdminDashboardPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-2">
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleToggleUserRole(u)}
-                          >
-                            Toggle Role
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleToggleUserActive(u)}
-                          >
-                            {u.isActive ? 'Disable' : 'Enable'}
-                          </Button>
+                          {u.role === 'super_admin' && currentUser?.role !== 'super_admin' ? (
+                            <span className="text-[11px] font-medium text-ink-muted">
+                              Protected
+                            </span>
+                          ) : (
+                            <>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={u.role === 'super_admin'}
+                                onClick={() => handleToggleUserRole(u)}
+                              >
+                                Toggle Role
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={u.id === currentUser?.id || u.role === 'super_admin'}
+                                onClick={() => handleToggleUserActive(u)}
+                              >
+                                {u.isActive ? 'Disable' : 'Enable'}
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

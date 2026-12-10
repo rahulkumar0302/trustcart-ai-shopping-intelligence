@@ -10,6 +10,7 @@ import {
   LogOut,
   ShieldAlert,
   ShieldCheck,
+  ShieldEllipsis,
   ShoppingBag,
   Sparkles,
   User as UserIcon,
@@ -141,11 +142,19 @@ export default function Sidebar({
                   Profile &amp; Priorities
                 </span>
               </NavLink>
-              {user.role === 'admin' && (
+              {['admin', 'super_admin'].includes(user.role) && (
                 <NavLink to="/admin" onClick={onCloseMobile} className={navItemClass}>
                   <span className="flex items-center gap-2.5">
                     <ShieldCheck className="h-4 w-4 shrink-0 text-brand" />
                     Admin Console
+                  </span>
+                </NavLink>
+              )}
+              {user.role === 'super_admin' && (
+                <NavLink to="/super-admin" onClick={onCloseMobile} className={navItemClass}>
+                  <span className="flex items-center gap-2.5">
+                    <ShieldEllipsis className="h-4 w-4 shrink-0 text-brand" />
+                    Super Admin
                   </span>
                 </NavLink>
               )}

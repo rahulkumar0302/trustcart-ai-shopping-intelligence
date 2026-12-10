@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { Check, Shield, User as UserIcon } from 'lucide-react';
-import { updateProfile } from '../store/slices/authSlice';
+import { logout, updateProfile } from '../store/slices/authSlice';
 import { addToast } from '../store/slices/uiSlice';
 import { api } from '../services/api';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
@@ -13,6 +14,7 @@ const PRIORITY_OPTIONS = ['value', 'price', 'rating', 'battery', 'durability', '
 export default function ProfilePage() {
   const user = useSelector((state) => state.auth.user);
   const dispatch = useDispatch();
+  const navigate = useNavigate();
 
   const [name, setName] = useState(user?.name || '');
   const [priorities, setPriorities] = useState(
@@ -57,9 +59,21 @@ export default function ProfilePage() {
     e.preventDefault();
     setPwSaving(true);
     try {
-      await api.patch('/auth/password', pwForm);
+      const res = await api.patch('/auth/password', pwForm);
       setPwForm({ currentPassword: '', newPassword: '' });
-      dispatch(addToast({ type: 'success', title: 'Password updated successfully' }));
+      if (res.data?.requiresReauth) {
+        dispatch(logout());
+        dispatch(
+          addToast({
+            type: 'success',
+            title: 'Password updated',
+            message: 'All sessions were signed out. Please sign in again.',
+          })
+        );
+        navigate('/login', { replace: true });
+      } else {
+        dispatch(addToast({ type: 'success', title: 'Password updated successfully' }));
+      }
     } catch (err) {
       dispatch(addToast({ type: 'error', title: 'Password update failed', message: err.message }));
     } finally {
