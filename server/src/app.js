@@ -17,6 +17,7 @@ import wishlistRoutes from './routes/wishlistRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import superAdminRoutes from './routes/superAdminRoutes.js';
 import docsRoutes from './routes/docsRoutes.js';
 
 export function createApp() {
@@ -75,6 +76,7 @@ export function createApp() {
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/dashboard', dashboardRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/super-admin', superAdminRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

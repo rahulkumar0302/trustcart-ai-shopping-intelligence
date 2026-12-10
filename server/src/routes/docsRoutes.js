@@ -20,6 +20,7 @@ const openApiSpec = {
     { name: 'Notifications', description: 'In-app & email notification center' },
     { name: 'Dashboard', description: 'User shopping intelligence summary' },
     { name: 'Admin', description: 'Role-protected platform management & analytics' },
+    { name: 'Super Admin', description: 'Super Admin governance, entitlements, AI usage, security & audit logs' },
   ],
   paths: {
     '/health': { get: { tags: ['Health'], summary: 'Health check and DB status' } },
@@ -72,6 +73,16 @@ const openApiSpec = {
     '/admin/analytics': { get: { tags: ['Admin'], summary: 'Get platform analytics & AI usage stats' } },
     '/admin/users': { get: { tags: ['Admin'], summary: 'List platform users' } },
     '/admin/reviews': { get: { tags: ['Admin'], summary: 'List reviews for moderation' } },
+    '/super-admin/overview': { get: { tags: ['Super Admin'], summary: 'Super Admin platform & security overview' } },
+    '/super-admin/users': { get: { tags: ['Super Admin'], summary: 'Paginated & filterable platform users' } },
+    '/super-admin/users/{id}': { patch: { tags: ['Super Admin'], summary: 'Update user role, status, tier, or AI quota' } },
+    '/super-admin/users/{id}/revoke-sessions': { post: { tags: ['Super Admin'], summary: 'Invalidate all active JWT sessions for a user' } },
+    '/super-admin/subscriptions': { get: { tags: ['Super Admin'], summary: 'List entitlement/subscription records and tier counts' } },
+    '/super-admin/subscriptions/{userId}': { patch: { tags: ['Super Admin'], summary: 'Grant or update complimentary/manual entitlements' } },
+    '/super-admin/ai-usage': { get: { tags: ['Super Admin'], summary: 'Filterable AIUsageLog analytics & logs' } },
+    '/super-admin/audit-logs': { get: { tags: ['Super Admin'], summary: 'Searchable append-only audit logs' } },
+    '/super-admin/audit-logs/export': { get: { tags: ['Super Admin'], summary: 'Sanitized CSV export of filtered audit logs' } },
+    '/super-admin/security-summary': { get: { tags: ['Super Admin'], summary: 'Real DB-backed security & failed-login telemetry' } },
   },
 };
 

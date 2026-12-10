@@ -37,7 +37,7 @@ router.get(
 router.post(
   '/items/:asin/import',
   protect,
-  requireRole('admin'),
+  requireRole('admin', 'super_admin'),
   amazonRateLimiter,
   validate({ params: asinParamsSchema, body: amazonImportBodySchema }),
   importAmazonProductByAsin

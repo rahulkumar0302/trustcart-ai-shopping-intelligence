@@ -29,9 +29,9 @@ router.get('/', validate({ query: productQuerySchema }), listProducts);
 router.get('/:id', optionalAuth, getProductById);
 router.get('/:id/price-intelligence', getProductPriceIntelligence);
 
-router.post('/', protect, requireRole('admin'), validate({ body: createProductSchema }), createProduct);
-router.patch('/:id', protect, requireRole('admin'), validate({ body: updateProductSchema }), updateProduct);
-router.delete('/:id', protect, requireRole('admin'), deleteProduct);
+router.post('/', protect, requireRole('admin', 'super_admin'), validate({ body: createProductSchema }), createProduct);
+router.patch('/:id', protect, requireRole('admin', 'super_admin'), validate({ body: updateProductSchema }), updateProduct);
+router.delete('/:id', protect, requireRole('admin', 'super_admin'), deleteProduct);
 
 router.post('/:id/reviews', protect, validate({ body: createReviewSchema }), addReview);
 router.post('/reviews/:reviewId/flag', protect, validate({ body: flagReviewSchema }), flagReview);

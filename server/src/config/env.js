@@ -54,9 +54,10 @@ if (!parsed.success) {
 const data = parsed.data;
 
 const allowedOrigins = data.CLIENT_URL.split(',')
-  .map((u) => u.trim())
+  .map((u) => u.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
+const normalizedOrigins = [];
 for (const originUrl of allowedOrigins) {
   let parsedUrl;
   try {
@@ -69,6 +70,7 @@ for (const originUrl of allowedOrigins) {
     console.error(`FATAL: CLIENT_URL origin "${originUrl}" must use http or https.`);
     process.exit(1);
   }
+  normalizedOrigins.push(parsedUrl.origin);
 }
 
 if (data.NODE_ENV === 'production') {
@@ -99,8 +101,8 @@ export const env = Object.freeze({
   isTest: data.NODE_ENV === 'test',
   isProd: data.NODE_ENV === 'production',
   port: data.PORT,
-  clientUrl: allowedOrigins[0],
-  allowedOrigins,
+  clientUrl: normalizedOrigins[0],
+  allowedOrigins: normalizedOrigins,
   mongodbUri: data.MONGODB_URI,
   jwtSecret: resolvedJwtSecret,
   jwtExpiresIn: data.JWT_EXPIRES_IN,

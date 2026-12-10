@@ -4,6 +4,7 @@ import { Review } from '../models/Review.js';
 import { AppError, asyncHandler } from '../utils/errors.js';
 import { escapeRegex } from '../utils/sanitize.js';
 import { evaluatePriceAlertsForProduct } from '../services/priceAlertService.js';
+import { logAuditEvent } from '../services/auditService.js';
 
 function slugify(text) {
   return (
@@ -135,7 +136,7 @@ export const getProductMetadata = asyncHandler(async (_req, res) => {
 
 export const getProductById = asyncHandler(async (req, res) => {
   const product = await Product.findById(req.params.id).populate('category', 'name slug icon');
-  if (!product || (!product.isActive && req.user?.role !== 'admin')) {
+  if (!product || (!product.isActive && !['admin', 'super_admin'].includes(req.user?.role))) {
     throw new AppError('Product not found', 404, 'PRODUCT_NOT_FOUND');
   }
 
@@ -251,6 +252,16 @@ export const createProduct = asyncHandler(async (req, res) => {
     createdBy: req.user._id,
   });
 
+  await logAuditEvent({
+    req,
+    actor: req.user,
+    action: 'PRODUCT_CREATED',
+    targetType: 'Product',
+    targetId: product._id.toString(),
+    summary: `Created product "${product.name}"`,
+    metadata: { brand: product.brand, currentPrice: product.currentPrice, categoryName: product.categoryName },
+  });
+
   res.status(201).json({
     success: true,
     data: { product },
@@ -293,6 +304,21 @@ export const updateProduct = asyncHandler(async (req, res) => {
     alertsTriggered = await evaluatePriceAlertsForProduct(product);
   }
 
+  await logAuditEvent({
+    req,
+    actor: req.user,
+    action: 'PRODUCT_UPDATED',
+    targetType: 'Product',
+    targetId: product._id.toString(),
+    summary: `Updated product "${product.name}"`,
+    metadata: {
+      updatedFields: Object.keys(updates),
+      previousPrice,
+      currentPrice: product.currentPrice,
+      alertsTriggered,
+    },
+  });
+
   res.json({
     success: true,
     data: {
@@ -308,6 +334,18 @@ export const deleteProduct = asyncHandler(async (req, res) => {
     throw new AppError('Product not found', 404, 'PRODUCT_NOT_FOUND');
   }
   await Review.deleteMany({ product: product._id });
+
+  await logAuditEvent({
+    req,
+    actor: req.user,
+    action: 'PRODUCT_DELETED',
+    targetType: 'Product',
+    targetId: product._id.toString(),
+    summary: `Deleted product "${product.name}"`,
+    metadata: { brand: product.brand, categoryName: product.categoryName },
+    severity: 'warning',
+  });
+
   res.json({
     success: true,
     message: 'Product deleted successfully',

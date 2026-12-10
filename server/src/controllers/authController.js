@@ -11,6 +11,7 @@ import {
   getGoogleAuthUrl,
   verifyGoogleIdToken,
 } from '../services/oauthService.js';
+import { logAuditEvent, revokeUserSessions } from '../services/auditService.js';
 
 export const getAuthProviders = asyncHandler(async (_req, res) => {
   res.json({
@@ -53,6 +54,17 @@ export const register = asyncHandler(async (req, res) => {
   });
 
   const token = signAuthToken(user);
+
+  await logAuditEvent({
+    req,
+    actor: user,
+    action: 'AUTH_REGISTER',
+    targetType: 'User',
+    targetId: user._id.toString(),
+    summary: `New user registered (${user.email})`,
+    metadata: { authProvider: 'local' },
+  });
+
   res.status(201).json({
     success: true,
     data: {
@@ -67,19 +79,59 @@ export const login = asyncHandler(async (req, res) => {
 
   const user = await User.findOne({ email }).select('+passwordHash');
   if (!user || !user.passwordHash) {
+    await logAuditEvent({
+      req,
+      actorEmail: email,
+      actorRole: 'anonymous',
+      action: 'AUTH_LOGIN_FAILED',
+      targetType: 'User',
+      summary: `Failed login attempt for ${email}`,
+      metadata: { reason: 'invalid_credentials' },
+      severity: 'warning',
+    });
     throw new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
   }
   if (!user.isActive) {
+    await logAuditEvent({
+      req,
+      actor: user,
+      action: 'AUTH_LOGIN_FAILED',
+      targetType: 'User',
+      targetId: user._id.toString(),
+      summary: `Blocked login for disabled account ${user.email}`,
+      metadata: { reason: 'account_disabled' },
+      severity: 'warning',
+    });
     throw new AppError('Your account has been disabled by an administrator', 403, 'ACCOUNT_DISABLED');
   }
 
   const isMatch = await user.comparePassword(password);
   if (!isMatch) {
+    await logAuditEvent({
+      req,
+      actor: user,
+      action: 'AUTH_LOGIN_FAILED',
+      targetType: 'User',
+      targetId: user._id.toString(),
+      summary: `Failed login attempt (incorrect password) for ${user.email}`,
+      metadata: { reason: 'incorrect_password' },
+      severity: 'warning',
+    });
     throw new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
   }
 
   user.lastLoginAt = new Date();
   await user.save();
+
+  await logAuditEvent({
+    req,
+    actor: user,
+    action: 'AUTH_LOGIN_SUCCESS',
+    targetType: 'User',
+    targetId: user._id.toString(),
+    summary: `User signed in (${user.email})`,
+    metadata: { authProvider: user.authProvider },
+  });
 
   const token = signAuthToken(user);
   res.json({
@@ -140,11 +192,35 @@ export const changePassword = asyncHandler(async (req, res) => {
   }
 
   user.passwordHash = await bcrypt.hash(newPassword, 12);
+  user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   await user.save();
+
+  await logAuditEvent({
+    req,
+    actor: user,
+    action: 'AUTH_PASSWORD_CHANGED',
+    targetType: 'User',
+    targetId: user._id.toString(),
+    summary: `Password changed by ${user.email}; all active sessions revoked`,
+    metadata: { newTokenVersion: user.tokenVersion },
+    severity: 'warning',
+  });
+
+  await logAuditEvent({
+    req,
+    actor: user,
+    action: 'USER_SESSIONS_REVOKED',
+    targetType: 'User',
+    targetId: user._id.toString(),
+    summary: `Revoked active sessions for ${user.email}`,
+    metadata: { reason: 'password_changed', newTokenVersion: user.tokenVersion },
+    severity: 'warning',
+  });
 
   res.json({
     success: true,
-    message: 'Password updated successfully',
+    requiresReauth: true,
+    message: 'Password updated successfully. All active sessions have been invalidated; please sign in again.',
   });
 });
 
@@ -153,6 +229,15 @@ export const forgotPassword = asyncHandler(async (req, res) => {
   const user = await User.findOne({ email }).select('+resetPasswordTokenHash +resetPasswordExpiresAt');
 
   if (!user) {
+    await logAuditEvent({
+      req,
+      actorEmail: email,
+      actorRole: 'anonymous',
+      action: 'AUTH_PASSWORD_RESET_REQUESTED',
+      targetType: 'User',
+      summary: `Password reset requested for unrecognized email ${email}`,
+      metadata: { accountFound: false },
+    });
     // Generic response to prevent email enumeration
     return res.json({
       success: true,
@@ -167,6 +252,16 @@ export const forgotPassword = asyncHandler(async (req, res) => {
   user.resetPasswordTokenHash = tokenHash;
   user.resetPasswordExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
   await user.save();
+
+  await logAuditEvent({
+    req,
+    actor: user,
+    action: 'AUTH_PASSWORD_RESET_REQUESTED',
+    targetType: 'User',
+    targetId: user._id.toString(),
+    summary: `Password reset token generated for ${user.email}`,
+    metadata: { accountFound: true },
+  });
 
   const resetUrl = `${env.clientUrl}/reset-password/${rawToken}`;
   const emailResult = await sendEmail({
@@ -205,6 +300,23 @@ export const resetPassword = asyncHandler(async (req, res) => {
   user.resetPasswordTokenHash = undefined;
   user.resetPasswordExpiresAt = undefined;
   await user.save();
+
+  await revokeUserSessions({
+    targetUser: user,
+    actor: user,
+    req,
+    reason: 'password_reset_completed',
+  });
+
+  await logAuditEvent({
+    req,
+    actor: user,
+    action: 'AUTH_PASSWORD_RESET_COMPLETED',
+    targetType: 'User',
+    targetId: user._id.toString(),
+    summary: `Password reset completed for ${user.email}`,
+    severity: 'warning',
+  });
 
   res.json({
     success: true,
@@ -252,6 +364,15 @@ export const googleAuthCallback = asyncHandler(async (req, res) => {
   }
   const payload = await exchangeGoogleCode(code);
   const user = await upsertGoogleUser(payload);
+  await logAuditEvent({
+    req,
+    actor: user,
+    action: 'AUTH_LOGIN_SUCCESS',
+    targetType: 'User',
+    targetId: user._id.toString(),
+    summary: `Google OAuth sign-in (${user.email})`,
+    metadata: { authProvider: 'google' },
+  });
   const token = signAuthToken(user);
   res.redirect(`${env.clientUrl}/oauth/callback?token=${encodeURIComponent(token)}`);
 });
@@ -263,6 +384,15 @@ export const googleTokenSignIn = asyncHandler(async (req, res) => {
   }
   const payload = await verifyGoogleIdToken(idToken);
   const user = await upsertGoogleUser(payload);
+  await logAuditEvent({
+    req,
+    actor: user,
+    action: 'AUTH_LOGIN_SUCCESS',
+    targetType: 'User',
+    targetId: user._id.toString(),
+    summary: `Google token sign-in (${user.email})`,
+    metadata: { authProvider: 'google' },
+  });
   const token = signAuthToken(user);
   res.json({
     success: true,

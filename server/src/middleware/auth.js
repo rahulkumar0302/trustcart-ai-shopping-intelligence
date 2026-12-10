@@ -8,6 +8,7 @@ export function signAuthToken(user) {
     {
       sub: user._id.toString(),
       role: user.role,
+      tokenVersion: user.tokenVersion ?? 0,
     },
     env.jwtSecret,
     { expiresIn: env.jwtExpiresIn }
@@ -18,6 +19,12 @@ function extractBearerToken(req) {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) return null;
   return header.slice(7).trim();
+}
+
+function isTokenVersionValid(decoded, user) {
+  const claimVersion = typeof decoded?.tokenVersion === 'number' ? decoded.tokenVersion : 0;
+  const userVersion = typeof user?.tokenVersion === 'number' ? user.tokenVersion : 0;
+  return claimVersion === userVersion;
 }
 
 export const protect = asyncHandler(async (req, _res, next) => {
@@ -34,6 +41,9 @@ export const protect = asyncHandler(async (req, _res, next) => {
   if (!user.isActive) {
     throw new AppError('Account has been deactivated', 403, 'ACCOUNT_DISABLED');
   }
+  if (!isTokenVersionValid(decoded, user)) {
+    throw new AppError('Session has been revoked. Please sign in again.', 401, 'SESSION_REVOKED');
+  }
 
   req.user = user;
   next();
@@ -46,7 +56,7 @@ export const optionalAuth = asyncHandler(async (req, _res, next) => {
   try {
     const decoded = jwt.verify(token, env.jwtSecret);
     const user = await User.findById(decoded.sub);
-    if (user && user.isActive) {
+    if (user && user.isActive && isTokenVersionValid(decoded, user)) {
       req.user = user;
     }
   } catch {

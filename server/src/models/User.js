@@ -23,9 +23,25 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['user', 'admin'],
+      enum: ['user', 'admin', 'super_admin'],
       default: 'user',
       index: true,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    planTier: {
+      type: String,
+      enum: ['free', 'pro', 'enterprise'],
+      default: 'free',
+      index: true,
+    },
+    aiMonthlyQuota: {
+      type: Number,
+      default: 50,
+      min: 0,
     },
     authProvider: {
       type: String,
@@ -78,6 +94,7 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ createdAt: -1 });
+userSchema.index({ role: 1, isActive: 1 });
 
 userSchema.methods.comparePassword = async function comparePassword(candidatePassword) {
   if (!this.passwordHash) return false;
@@ -90,6 +107,8 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     name: this.name,
     email: this.email,
     role: this.role,
+    planTier: this.planTier || 'free',
+    aiMonthlyQuota: this.aiMonthlyQuota ?? 50,
     authProvider: this.authProvider,
     avatar: this.avatar,
     preferences: this.preferences,

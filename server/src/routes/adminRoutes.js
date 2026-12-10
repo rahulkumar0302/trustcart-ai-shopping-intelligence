@@ -16,24 +16,37 @@ import {
 } from '../controllers/adminController.js';
 import { protect, requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
+import { userIdParamSchema } from '../validators/superAdminValidators.js';
 
 const router = Router();
 
-router.use(protect, requireRole('admin'));
+router.use(protect, requireRole('admin', 'super_admin'));
 
 router.get('/analytics', getAdminAnalytics);
 
 router.get('/users', listAdminUsers);
-router.patch('/users/:id', validate({ body: updateUserAdminSchema }), updateAdminUser);
+router.patch(
+  '/users/:id',
+  validate({ params: userIdParamSchema, body: updateUserAdminSchema }),
+  updateAdminUser
+);
 
 router.get('/products', listAdminProducts);
 
 router.get('/categories', listCategoriesAdmin);
 router.post('/categories', validate({ body: categorySchema }), createCategory);
-router.patch('/categories/:id', validate({ body: categorySchema.partial() }), updateCategory);
-router.delete('/categories/:id', deleteCategory);
+router.patch(
+  '/categories/:id',
+  validate({ params: userIdParamSchema, body: categorySchema.partial() }),
+  updateCategory
+);
+router.delete('/categories/:id', validate({ params: userIdParamSchema }), deleteCategory);
 
 router.get('/reviews', listModerationReviews);
-router.patch('/reviews/:id/moderate', validate({ body: moderateReviewSchema }), moderateReview);
+router.patch(
+  '/reviews/:id/moderate',
+  validate({ params: userIdParamSchema, body: moderateReviewSchema }),
+  moderateReview
+);
 
 export default router;

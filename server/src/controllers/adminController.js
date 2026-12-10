@@ -9,9 +9,11 @@ import { Comparison } from '../models/Comparison.js';
 import { AppError, asyncHandler } from '../utils/errors.js';
 import { escapeRegex } from '../utils/sanitize.js';
 import { recomputeProductRating } from './productController.js';
+import { isRoleDemotion, logAuditEvent } from '../services/auditService.js';
+import { withSuperAdminGuardLock } from '../services/superAdminGuardService.js';
 
 export const updateUserAdminSchema = z.object({
-  role: z.enum(['user', 'admin']).optional(),
+  role: z.enum(['user', 'admin', 'super_admin']).optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -119,23 +121,120 @@ export const listAdminUsers = asyncHandler(async (req, res) => {
 });
 
 export const updateAdminUser = asyncHandler(async (req, res) => {
-  if (req.params.id === req.user._id.toString() && req.body.isActive === false) {
+  const isSelf = req.params.id === req.user._id.toString();
+  if (isSelf && req.body.isActive === false) {
     throw new AppError('Administrators cannot deactivate their own account', 400, 'SELF_DEACTIVATE');
   }
 
-  const user = await User.findByIdAndUpdate(
-    req.params.id,
-    { $set: req.body },
-    { new: true }
-  );
+  const isCallerSuperAdmin = req.user.role === 'super_admin';
+  const result = await withSuperAdminGuardLock(async ({ session }) => {
+    const targetQuery = User.findById(req.params.id);
+    if (session) targetQuery.session(session);
+    const targetUser = await targetQuery;
 
-  if (!user) {
-    throw new AppError('User not found', 404, 'USER_NOT_FOUND');
-  }
+    if (!targetUser) {
+      throw new AppError('User not found', 404, 'USER_NOT_FOUND');
+    }
+
+    if (!isCallerSuperAdmin) {
+      if (req.body.role === 'super_admin' || targetUser.role === 'super_admin') {
+        throw new AppError(
+          'Only a super_admin can assign or modify super_admin accounts',
+          403,
+          'FORBIDDEN'
+        );
+      }
+    }
+
+    // Atomically protect the last active super_admin account under exclusive guard lock
+    if (
+      targetUser.role === 'super_admin' &&
+      ((req.body.role && req.body.role !== 'super_admin') || req.body.isActive === false)
+    ) {
+      const countQuery = User.countDocuments({
+        _id: { $ne: targetUser._id },
+        role: 'super_admin',
+        isActive: true,
+      });
+      if (session) countQuery.session(session);
+      const otherActiveSuperAdmins = await countQuery;
+      if (otherActiveSuperAdmins === 0) {
+        throw new AppError(
+          'Cannot demote or deactivate the last active super_admin account',
+          400,
+          'LAST_SUPER_ADMIN'
+        );
+      }
+    }
+
+    if (isSelf && isRoleDemotion(targetUser.role, req.body.role)) {
+      throw new AppError('Administrators cannot demote their own role', 400, 'SELF_DEMOTE');
+    }
+
+    const previousRole = targetUser.role;
+    const previousActive = targetUser.isActive;
+    const demoted = isRoleDemotion(previousRole, req.body.role);
+    const deactivated = previousActive !== false && req.body.isActive === false;
+
+    if (req.body.role !== undefined) targetUser.role = req.body.role;
+    if (req.body.isActive !== undefined) targetUser.isActive = req.body.isActive;
+    if (demoted || deactivated) {
+      targetUser.tokenVersion = (targetUser.tokenVersion ?? 0) + 1;
+    }
+
+    await targetUser.save(session ? { session } : undefined);
+
+    if (req.body.role !== undefined && req.body.role !== previousRole) {
+      await logAuditEvent({
+        req,
+        actor: req.user,
+        action: 'USER_ROLE_CHANGED',
+        targetType: 'User',
+        targetId: targetUser._id.toString(),
+        summary: `Changed role for ${targetUser.email} from ${previousRole} to ${targetUser.role}`,
+        metadata: { previousRole, newRole: targetUser.role, sessionsRevoked: demoted },
+        severity: targetUser.role === 'super_admin' || demoted ? 'critical' : 'warning',
+        session,
+      });
+    }
+
+    if (req.body.isActive !== undefined && req.body.isActive !== previousActive) {
+      await logAuditEvent({
+        req,
+        actor: req.user,
+        action: 'USER_STATUS_CHANGED',
+        targetType: 'User',
+        targetId: targetUser._id.toString(),
+        summary: `${targetUser.isActive ? 'Activated' : 'Deactivated'} user account ${targetUser.email}`,
+        metadata: { previousActive, isActive: targetUser.isActive, sessionsRevoked: deactivated },
+        severity: targetUser.isActive ? 'info' : 'warning',
+        session,
+      });
+    }
+
+    if (demoted || deactivated) {
+      await logAuditEvent({
+        req,
+        actor: req.user,
+        action: 'USER_SESSIONS_REVOKED',
+        targetType: 'User',
+        targetId: targetUser._id.toString(),
+        summary: `Revoked active sessions for ${targetUser.email} after ${demoted ? 'role downgrade' : 'account deactivation'}`,
+        metadata: {
+          reason: demoted ? 'role_demoted' : 'account_deactivated',
+          newTokenVersion: targetUser.tokenVersion,
+        },
+        severity: 'warning',
+        session,
+      });
+    }
+
+    return targetUser;
+  });
 
   res.json({
     success: true,
-    data: { user: user.toSafeJSON() },
+    data: { user: result.toSafeJSON() },
   });
 });
 
@@ -166,6 +265,16 @@ export const createCategory = asyncHandler(async (req, res) => {
     slug,
   });
 
+  await logAuditEvent({
+    req,
+    actor: req.user,
+    action: 'CATEGORY_CREATED',
+    targetType: 'Category',
+    targetId: category._id.toString(),
+    summary: `Created category "${category.name}"`,
+    metadata: { name: category.name, slug: category.slug },
+  });
+
   res.status(201).json({
     success: true,
     data: { category },
@@ -181,6 +290,17 @@ export const updateCategory = asyncHandler(async (req, res) => {
   if (!category) {
     throw new AppError('Category not found', 404, 'CATEGORY_NOT_FOUND');
   }
+
+  await logAuditEvent({
+    req,
+    actor: req.user,
+    action: 'CATEGORY_UPDATED',
+    targetType: 'Category',
+    targetId: category._id.toString(),
+    summary: `Updated category "${category.name}"`,
+    metadata: { updatedFields: Object.keys(req.body || {}) },
+  });
+
   res.json({
     success: true,
     data: { category },
@@ -200,6 +320,18 @@ export const deleteCategory = asyncHandler(async (req, res) => {
   if (!deleted) {
     throw new AppError('Category not found', 404, 'CATEGORY_NOT_FOUND');
   }
+
+  await logAuditEvent({
+    req,
+    actor: req.user,
+    action: 'CATEGORY_DELETED',
+    targetType: 'Category',
+    targetId: deleted._id.toString(),
+    summary: `Deleted category "${deleted.name}"`,
+    metadata: { name: deleted.name, slug: deleted.slug },
+    severity: 'warning',
+  });
+
   res.json({
     success: true,
     message: 'Category deleted',
@@ -239,6 +371,20 @@ export const moderateReview = asyncHandler(async (req, res) => {
   }
 
   await recomputeProductRating(review.product);
+
+  await logAuditEvent({
+    req,
+    actor: req.user,
+    action: 'REVIEW_MODERATED',
+    targetType: 'Review',
+    targetId: review._id.toString(),
+    summary: `Review ${review._id.toString()} set to "${review.moderationStatus}"`,
+    metadata: {
+      productId: review.product?.toString(),
+      moderationStatus: review.moderationStatus,
+    },
+    severity: review.moderationStatus === 'hidden' ? 'warning' : 'info',
+  });
 
   res.json({
     success: true,
