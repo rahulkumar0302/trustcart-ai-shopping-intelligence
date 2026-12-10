@@ -13,6 +13,7 @@ import {
   generateComparisonReport,
   runShoppingAssistant,
 } from '../services/geminiService.js';
+import { BILLABLE_AI_STATUSES, reserveMonthlyAiQuota } from '../services/aiQuotaService.js';
 
 export const compareSchema = z.object({
   productIds: z.array(z.string().min(1)).min(2, 'Select at least 2 products').max(4, 'Compare up to 4 products'),
@@ -93,11 +94,27 @@ export const analyzeReviewsController = asyncHandler(async (req, res) => {
     }
   }
 
-  const result = await analyzeProductReviews({
-    product,
-    reviews,
-    userId: req.user?._id,
+  const quotaReservation = await reserveMonthlyAiQuota({
+    user: req.user,
+    feature: 'review_analyzer',
   });
+
+  let result;
+  try {
+    const rawResult = await analyzeProductReviews({
+      product,
+      reviews,
+      userId: req.user?._id,
+    });
+    const { usageStatus, ...analysisFields } = rawResult;
+    if (!BILLABLE_AI_STATUSES.includes(usageStatus)) {
+      await quotaReservation.release();
+    }
+    result = analysisFields;
+  } catch (err) {
+    await quotaReservation.release();
+    throw err;
+  }
 
   const saved = await ReviewAnalysis.create({
     product: product._id,
@@ -163,13 +180,27 @@ export const compareProductsController = asyncHandler(async (req, res) => {
     }
   }
 
-  const aiReport = await generateComparisonReport({
-    products,
-    priorities,
-    userId: req.user?._id,
+  const quotaReservation = await reserveMonthlyAiQuota({
+    user: req.user,
+    feature: 'comparison',
   });
 
-  const { providerMode, modelUsed, ...reportFields } = aiReport;
+  let aiReport;
+  try {
+    aiReport = await generateComparisonReport({
+      products,
+      priorities,
+      userId: req.user?._id,
+    });
+    if (!BILLABLE_AI_STATUSES.includes(aiReport.usageStatus)) {
+      await quotaReservation.release();
+    }
+  } catch (err) {
+    await quotaReservation.release();
+    throw err;
+  }
+
+  const { providerMode, modelUsed, usageStatus: _usageStatus, ...reportFields } = aiReport;
 
   let savedComparison = null;
   if (req.user) {
@@ -286,21 +317,38 @@ export const chatWithAssistant = asyncHandler(async (req, res) => {
   if (budgetMax !== undefined) session.budgetMax = budgetMax;
   if (preferredCategory !== undefined) session.preferredCategory = preferredCategory;
 
+  const quotaReservation = await reserveMonthlyAiQuota({
+    user: req.user,
+    feature: 'assistant',
+  });
+
   const catalogFilter = { isActive: true };
   if (session.preferredCategory) {
     catalogFilter.categoryName = { $regex: escapeRegex(session.preferredCategory), $options: 'i' };
   }
 
-  const catalog = await Product.find(catalogFilter).sort({ averageRating: -1 }).limit(30).lean();
-  const catalogById = new Map(catalog.map((p) => [p._id.toString(), p]));
+  let aiResult;
+  let catalogById;
+  try {
+    const catalog = await Product.find(catalogFilter).sort({ averageRating: -1 }).limit(30).lean();
+    catalogById = new Map(catalog.map((p) => [p._id.toString(), p]));
 
-  const aiResult = await runShoppingAssistant({
-    message,
-    budgetMax: session.budgetMax,
-    history: session.messages,
-    catalog,
-    userId: req.user._id,
-  });
+    const rawAiResult = await runShoppingAssistant({
+      message,
+      budgetMax: session.budgetMax,
+      history: session.messages,
+      catalog,
+      userId: req.user._id,
+    });
+    const { usageStatus, ...assistantFields } = rawAiResult;
+    if (!BILLABLE_AI_STATUSES.includes(usageStatus)) {
+      await quotaReservation.release();
+    }
+    aiResult = assistantFields;
+  } catch (err) {
+    await quotaReservation.release();
+    throw err;
+  }
 
   const recommendedProducts = (aiResult.recommendedIds || [])
     .map((id) => catalogById.get(id))

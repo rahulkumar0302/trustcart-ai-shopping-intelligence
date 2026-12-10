@@ -102,7 +102,7 @@ async function callGeminiStructured({ prompt, schema, userId, feature }) {
       latencyMs: Date.now() - startedAt,
       errorMessage: 'GEMINI_API_KEY not configured',
     });
-    return { ok: false, reason: 'not_configured' };
+    return { ok: false, reason: 'not_configured', usageStatus: 'fallback' };
   }
 
   const ai = new GoogleGenAI({ apiKey: env.geminiApiKey });
@@ -135,7 +135,7 @@ async function callGeminiStructured({ prompt, schema, userId, feature }) {
 
       const latencyMs = Date.now() - startedAt;
       await logAiUsage({ userId, feature, status: 'success', latencyMs });
-      return { ok: true, data: validated, latencyMs };
+      return { ok: true, data: validated, latencyMs, usageStatus: 'success' };
     } catch (err) {
       clearTimeout(timer);
       const msg = err?.message || String(err);
@@ -160,7 +160,7 @@ async function callGeminiStructured({ prompt, schema, userId, feature }) {
         error: msg,
       });
       await logAiUsage({ userId, feature, status, latencyMs, errorMessage: msg });
-      return { ok: false, reason: status, latencyMs };
+      return { ok: false, reason: status, latencyMs, usageStatus: status };
     }
   }
 }
@@ -345,6 +345,7 @@ REVIEWS: ${JSON.stringify(reviewDigest)}`;
       providerMode: 'gemini',
       modelUsed: env.geminiModel,
       latencyMs: aiRes.latencyMs,
+      usageStatus: aiRes.usageStatus,
     };
   }
 
@@ -354,6 +355,7 @@ REVIEWS: ${JSON.stringify(reviewDigest)}`;
     providerMode: 'heuristic_fallback',
     modelUsed: 'heuristic-analyzer-v1',
     latencyMs: aiRes.latencyMs || 5,
+    usageStatus: aiRes.usageStatus,
   };
 }
 
@@ -474,6 +476,7 @@ PRODUCTS: ${JSON.stringify(payload)}`;
       ...aiRes.data,
       providerMode: 'gemini',
       modelUsed: env.geminiModel,
+      usageStatus: aiRes.usageStatus,
     };
   }
 
@@ -481,6 +484,7 @@ PRODUCTS: ${JSON.stringify(payload)}`;
     ...heuristicCompareProducts(products, priorities),
     providerMode: 'heuristic_fallback',
     modelUsed: 'heuristic-comparator-v1',
+    usageStatus: aiRes.usageStatus,
   };
 }
 
@@ -604,11 +608,13 @@ CATALOG: ${JSON.stringify(compactCatalog)}`;
     return {
       ...aiRes.data,
       providerMode: 'gemini',
+      usageStatus: aiRes.usageStatus,
     };
   }
 
   return {
     ...heuristicAssistantReply({ message, budgetMax, catalog }),
     providerMode: 'heuristic_fallback',
+    usageStatus: aiRes.usageStatus,
   };
 }
