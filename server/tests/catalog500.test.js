@@ -1,9 +1,16 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 
-const TEST_DB_URI = 'mongodb://127.0.0.1:27017/trustcart_catalog500_test';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const TEST_DB_NAME = 'trustcart_catalog500_test';
+const TEST_DB_URI = `mongodb://127.0.0.1:27017/${TEST_DB_NAME}`;
+
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = TEST_DB_URI;
 process.env.GEMINI_API_KEY = '';
@@ -44,6 +51,31 @@ async function apiFetch(pathname, { method = 'GET', token, body, raw = false } =
   return { status: res.status, data };
 }
 
+function runUpgradeCli({ args = [] } = {}) {
+  return new Promise((resolve) => {
+    const scriptPath = path.resolve(__dirname, '../src/scripts/upgradeCatalog500.js');
+    const child = spawn(process.execPath, [scriptPath, ...args], {
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        MONGODB_URI: TEST_DB_URI,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => {
+      stdout += d.toString();
+    });
+    child.stderr.on('data', (d) => {
+      stderr += d.toString();
+    });
+    child.on('close', (code) => {
+      resolve({ code, stdout, stderr });
+    });
+  });
+}
+
 before(async () => {
   await connectDB(TEST_DB_URI);
   await mongoose.connection.dropDatabase();
@@ -67,15 +99,172 @@ after(async () => {
   await disconnectDB();
 });
 
-describe('500-Product Catalog, INR Currency & Super Admin Upgrade Suite', () => {
+describe('500-Product Catalog, INR Currency & Migration Safety Suite', () => {
   it('Formats INR with exact Indian digit grouping', () => {
     assert.equal(formatCurrency(1299, 'INR'), '₹1,299');
     assert.equal(formatCurrency(12999, 'INR'), '₹12,999');
     assert.equal(formatCurrency(149999, 'INR'), '₹1,49,999');
   });
 
+  it('Enforces dry-run read-only safety, DB confirmation guard, transaction requirement, and abort handling', async () => {
+    const userEmail = `safety_user_${Date.now()}@trustcart.test`;
+    const regUser = await apiFetch('/auth/register', {
+      method: 'POST',
+      body: { name: 'Safety Shopper', email: userEmail, password: pass },
+    });
+    const uid = regUser.data.data.user.id;
+
+    // Seed custom category & custom-slug duplicate product to verify dedupe + dryRun accuracy
+    const customCat = await Category.create({
+      name: '  Electronics  ',
+      slug: 'custom-electronics-slug',
+      description: 'Pre-existing custom-slug category matching Electronics name',
+    });
+    const dupProd = await Product.create({
+      name: '  Sony   WH-1000XM5 Wireless Noise-Canceling Headphones ',
+      slug: 'custom-xm5-slug',
+      brand: 'Sony',
+      category: customCat._id,
+      categoryName: customCat.name,
+      description: 'Existing USD item with custom slug and normalized duplicate flagship name.',
+      currentPrice: 328,
+      originalPrice: 399,
+      currency: 'USD',
+      dataSource: 'sample',
+    });
+    await WishlistItem.create({
+      user: uid,
+      product: dupProd._id,
+      targetPrice: 300,
+      targetCurrency: 'USD',
+    });
+
+    const beforeCounts = {
+      products: await Product.countDocuments(),
+      categories: await Category.countDocuments(),
+      auditLogs: await AuditLog.countDocuments(),
+    };
+
+    // 1. CLI without --confirm-db must fail before any write
+    const noConfirm = await runUpgradeCli({ args: [] });
+    assert.notEqual(noConfirm.code, 0);
+    assert.match(noConfirm.stderr, /confirm-db/i);
+
+    // 2. CLI with wrong --confirm-db name must fail
+    const wrongConfirm = await runUpgradeCli({ args: ['--confirm-db=otherdb'] });
+    assert.notEqual(wrongConfirm.code, 0);
+
+    // 3. CLI with --confirm-db=trustcart against trustcart_catalog500_test must fail with DB mismatch
+    const mismatchConfirm = await runUpgradeCli({ args: ['--confirm-db=trustcart'] });
+    assert.notEqual(mismatchConfirm.code, 0);
+    assert.match(mismatchConfirm.stderr, /Database mismatch/i);
+    assert.equal((mismatchConfirm.stdout + mismatchConfirm.stderr).includes('mongodb://'), false);
+
+    // 4. Service call with missing or mismatched expectedDbName must reject
+    await assert.rejects(
+      () => upgradeCatalogToInr500({ rate: 84.5 }),
+      /Database confirmation required/i
+    );
+    await assert.rejects(
+      () => upgradeCatalogToInr500({ rate: 84.5, expectedDbName: 'trustcart' }),
+      /Database mismatch/i
+    );
+
+    // 5. CLI --dry-run must execute read-only, report projections, and leave DB unchanged
+    const dryCli = await runUpgradeCli({ args: ['--dry-run'] });
+    assert.equal(dryCli.code, 0, `Dry run failed: ${dryCli.stderr}`);
+    assert.equal((dryCli.stdout + dryCli.stderr).includes('mongodb://'), false);
+    const jsonLine = dryCli.stdout
+      .split(/\r?\n/)
+      .find((l) => l.startsWith('[CATALOG_UPGRADE_500]'));
+    assert.ok(jsonLine, 'Expected [CATALOG_UPGRADE_500] JSON summary line');
+    const dryReport = JSON.parse(jsonLine.replace('[CATALOG_UPGRADE_500]', '').trim());
+    assert.equal(dryReport.dryRun, true);
+    assert.equal(dryReport.dbName, TEST_DB_NAME);
+    assert.equal(dryReport.convertedProducts, 1);
+    assert.equal(dryReport.convertedWishlistItems, 1);
+    assert.equal(dryReport.categoriesUpserted, 15); // 16 expanded minus custom-slug Electronics match
+    assert.equal(dryReport.insertedProducts, 499); // 500 minus custom-slug normalized XM5 duplicate
+    assert.equal(dryReport.skippedDuplicates, 1);
+    assert.equal(dryReport.projectedTotalProducts, 500);
+
+    assert.equal(await Product.countDocuments(), beforeCounts.products);
+    assert.equal(await Category.countDocuments(), beforeCounts.categories);
+    assert.equal(await AuditLog.countDocuments(), beforeCounts.auditLogs);
+    assert.equal((await Product.findById(dupProd._id).lean()).currency, 'USD');
+
+    // 6. Real write on non-transactional topology without test override must REFUSE (no silent fallback)
+    await assert.rejects(
+      () => upgradeCatalogToInr500({ rate: 84.5, expectedDbName: TEST_DB_NAME }),
+      (err) => err.code === 'TRANSACTIONS_UNSUPPORTED'
+    );
+
+    // 7. Transaction failure handling: verify abort & cleanup when withTransaction throws
+    let startedTx = false;
+    let abortedTx = false;
+    let endedSession = false;
+    await assert.rejects(
+      () =>
+        upgradeCatalogToInr500({
+          rate: 84.5,
+          expectedDbName: TEST_DB_NAME,
+          supportsTransactionsFn: async () => true,
+          startSessionFn: async () => ({
+            async withTransaction(fn) {
+              startedTx = true;
+              try {
+                await fn();
+              } catch (err) {
+                abortedTx = true;
+                throw err;
+              }
+            },
+            async endSession() {
+              endedSession = true;
+            },
+          }),
+          _executeWritesFn: async () => {
+            throw new Error('Simulated mid-migration write failure');
+          },
+        }),
+      /Simulated mid-migration write failure/
+    );
+    assert.equal(startedTx, true);
+    assert.equal(abortedTx, true);
+    assert.equal(endedSession, true);
+
+    // 8. Run actual upgrade with explicit test-topology opt-in: verify custom-slug dedupe works & no E11000
+    const applied = await upgradeCatalogToInr500({
+      rate: 84.5,
+      expectedDbName: TEST_DB_NAME,
+      allowNonTransactionalTestRun: true,
+    });
+    assert.equal(applied.convertedProducts, 1);
+    assert.equal(applied.convertedWishlistItems, 1);
+    assert.equal(applied.categoriesUpserted, 15);
+    assert.equal(applied.insertedProducts, 499);
+    assert.equal(applied.totalProducts, 500);
+
+    // Verify existing custom-slug category & product were reused/converted without duplicates
+    assert.equal(await Category.countDocuments(), 16);
+    assert.equal(await Product.countDocuments(), 500);
+    const convertedCustom = await Product.findById(dupProd._id).lean();
+    assert.equal(convertedCustom.currency, 'INR');
+    assert.equal(convertedCustom.currentPrice, 27716);
+    assert.equal(convertedCustom.originalCurrency, 'USD');
+
+    // Clean DB back before subsequent tests
+    await Promise.all([
+      User.deleteMany({}),
+      WishlistItem.deleteMany({}),
+      Product.deleteMany({}),
+      Category.deleteMany({}),
+      Review.deleteMany({}),
+      Notification.deleteMany({}),
+    ]);
+  });
+
   it('Safely upgrades existing USD products & wishlist targets to INR, preserves IDs/users/reviews, never double-converts INR, and reaches 500 unique products idempotently', async () => {
-    // 1. Seed minimal pre-upgrade database with 1 user, 1 USD product, 1 review, 1 wishlist item, and 1 INR product
     const userEmail = `upgrade_user_${Date.now()}@trustcart.test`;
     const superEmail = `upgrade_super_${Date.now()}@trustcart.test`;
 
@@ -146,12 +335,14 @@ describe('500-Product Catalog, INR Currency & Super Admin Upgrade Suite', () => 
       notifyOnDrop: true,
     });
 
-    // 2. Run idempotent upgrade against pre-populated DB
-    const firstRun = await upgradeCatalogToInr500({ rate: 84.5 });
+    const firstRun = await upgradeCatalogToInr500({
+      rate: 84.5,
+      expectedDbName: TEST_DB_NAME,
+      allowNonTransactionalTestRun: true,
+    });
     assert.equal(firstRun.convertedProducts, 1);
     assert.equal(firstRun.convertedWishlistItems, 1);
 
-    // Check USD product preserved _id & review, converted prices cleanly, and stored original USD metadata
     const convertedUsd = await Product.findById(usdProduct._id).lean();
     assert.equal(convertedUsd.currency, 'INR');
     assert.equal(convertedUsd.currentPrice, 8450);
@@ -164,24 +355,25 @@ describe('500-Product Catalog, INR Currency & Super Admin Upgrade Suite', () => 
     assert.equal(convertedUsd.sellers[0].price, 8450);
     assert.ok(convertedUsd.sellers[0].shipping.includes('₹423'));
 
-    // Check existing review and user untouched
     assert.ok(await Review.findById(existingReview._id));
     assert.ok(await User.findById(userId));
 
-    // Check wishlist item target converted from $90 -> ₹7,605
     const wishAfter = await WishlistItem.findOne({ user: userId, product: usdProduct._id }).lean();
     assert.equal(wishAfter.targetPrice, 7605);
     assert.equal(wishAfter.targetCurrency, 'INR');
     assert.equal(wishAfter.originalTargetPrice, 90);
 
-    // Check already-INR product untouched
     const inrCheck = await Product.findById(inrAlreadyProduct._id).lean();
     assert.equal(inrCheck.currentPrice, 1999);
     assert.equal(inrCheck.currency, 'INR');
     assert.equal(inrCheck.originalCurrency, '');
 
-    // 3. Re-run upgrade -> strictly idempotent (0 converted, 0 inserted)
-    const secondRun = await upgradeCatalogToInr500({ rate: 84.5 });
+    // Re-run upgrade -> strictly idempotent (0 converted, 0 inserted)
+    const secondRun = await upgradeCatalogToInr500({
+      rate: 84.5,
+      expectedDbName: TEST_DB_NAME,
+      allowNonTransactionalTestRun: true,
+    });
     assert.equal(secondRun.convertedProducts, 0);
     assert.equal(secondRun.convertedWishlistItems, 0);
     assert.equal(secondRun.insertedProducts, 0);
@@ -194,10 +386,9 @@ describe('500-Product Catalog, INR Currency & Super Admin Upgrade Suite', () => 
     });
     const notif = await Notification.findOne({ user: userId, type: 'price_drop' }).lean();
     assert.ok(notif);
-    assert.ok(notif.message.includes('₹7,000'), `Expected ₹ formatted alert, got: ${notif.message}`);
+    assert.ok(notif.message.includes('₹7,000'));
     assert.equal(notif.message.includes('$'), false);
 
-    // Remove the 2 synthetic test-precondition products & test fresh 500-product seed state
     await Product.deleteMany({ _id: { $in: [usdProduct._id, inrAlreadyProduct._id] } });
   });
 
@@ -219,7 +410,6 @@ describe('500-Product Catalog, INR Currency & Super Admin Upgrade Suite', () => 
     assert.equal(uniqueSlugs.size, 500);
     assert.ok(allProducts.every((p) => p.currency === 'INR' && p.dataSource === 'sample'));
 
-    // Check required categories exist with products
     const requiredCatNames = [
       'Electronics',
       'Mobiles',
@@ -237,21 +427,18 @@ describe('500-Product Catalog, INR Currency & Super Admin Upgrade Suite', () => 
       assert.ok(catNames.has(reqName), `Missing required category: ${reqName}`);
     }
 
-    // Verify Option A: 488 newly seeded products have averageRating: 0 & reviewCount: 0 (no fake reviews)
     const unreviewedCount = allProducts.filter((p) => p.reviewCount === 0 && p.averageRating === 0).length;
     assert.equal(unreviewedCount, 488);
     assert.equal(allProducts.filter((p) => p.reviewCount > 0).length, 12);
   });
 
   it('Supports 500-product pagination, category/availability filters, AI assistant INR discovery, and Super Admin import/export', async () => {
-    // 1. Pagination across 500 items
     const p1 = await apiFetch('/products?limit=24&page=1');
     assert.equal(p1.status, 200);
     assert.equal(p1.data.data.pagination.total, 500);
     assert.equal(p1.data.data.pagination.totalPages, 21);
     assert.equal(p1.data.data.products.length, 24);
 
-    // 2. Category + availability filtering
     const shoesRes = await apiFetch('/products?category=shoes&availability=In%20Stock&limit=10');
     assert.equal(shoesRes.status, 200);
     assert.ok(shoesRes.data.data.products.length > 0);
@@ -261,7 +448,6 @@ describe('500-Product Catalog, INR Currency & Super Admin Upgrade Suite', () => 
       )
     );
 
-    // 3. AI Shopping Assistant searches all 500 INR products (e.g. Beauty under ₹1,000)
     const chatRes = await apiFetch('/ai/assistant/chat', {
       method: 'POST',
       token: userToken,
@@ -277,13 +463,11 @@ describe('500-Product Catalog, INR Currency & Super Admin Upgrade Suite', () => 
     assert.ok(assistantMsg.recommendedProducts.every((rp) => rp.price <= 1000 && rp.currency === 'INR'));
     assert.ok(assistantMsg.content.includes('₹'));
 
-    // 4. Super Admin Overview includes real 500-product catalog telemetry
     const overview = await apiFetch('/super-admin/overview', { token: superToken });
     assert.equal(overview.status, 200);
     assert.equal(overview.data.data.catalog.totalProducts, 500);
     assert.equal(overview.data.data.catalog.inrProductsCount, 500);
 
-    // 5. Super Admin paginated product listing + bulk import + duplicate skip + CSV export + audit log
     const saList = await apiFetch('/super-admin/products?search=Oxford&limit=10', { token: superToken });
     assert.equal(saList.status, 200);
     assert.ok(saList.data.data.products.length >= 1);
